@@ -150,6 +150,12 @@ export interface Client {
   lead_id: string | null;
   /** Recebe os lembretes de cobrança no WhatsApp (migração 20261021; padrão sim). */
   billing_reminders?: boolean;
+  /** Portal do cliente (migração 20261027): link secreto, ativo ou não, e se mostra as parcelas. */
+  portal_token?: string | null;
+  portal_enabled?: boolean;
+  portal_finance?: boolean;
+  /** Última vez que o cliente abriu o portal. */
+  portal_viewed_at?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -196,6 +202,8 @@ export interface Project {
   description: string | null;
   notes: string | null;
   links: ProjectLink[];
+  /** Pasta do cliente no OneDrive: vira o botão "Abrir arquivos do projeto" no portal (migração 20261027). */
+  client_files_url?: string | null;
   /** Documentos do projeto (contrato assinado, plantas, memoriais...). */
   attachments?: FileAttachment[];
   lead_id: string | null;

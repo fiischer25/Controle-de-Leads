@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { OPTIONAL_TABLES, type Profile, type TableName, type Tables } from '../types';
 import type { Backend, Branding, NewUserInput, UpdateUserAuthInput } from './types';
+import type { PortalData } from '../clientPortal';
 
 const PAGE = 1000;
 /** Tabelas que crescem sem limite: carregamos só os registros mais recentes. */
@@ -38,6 +39,9 @@ function translateError(message: string): string {
   }
   if (/reference_month|member_id|payroll_day/i.test(message) && /column|schema cache/i.test(message)) {
     return 'O banco ainda não tem a folha de pagamento. Abra Configurações → Banco de dados e aplique “Folha de pagamento” (migração 20261026000000_finance_payroll.sql).';
+  }
+  if (/portal_token|portal_enabled|portal_finance|client_files_url/i.test(message) && /column|schema cache/i.test(message)) {
+    return 'O banco ainda não tem o portal do cliente. Abra Configurações → Banco de dados e aplique “Portal do cliente” (migração 20261027000000_client_portal.sql).';
   }
   if (/client_waits/i.test(message) && /column|schema cache/i.test(message)) {
     return 'O banco ainda não guarda o tempo com o cliente. Abra Configurações → Banco de dados e aplique “Aguardando retorno do cliente” (migração 20261025000000_project_client_waits.sql).';
@@ -103,6 +107,17 @@ export class SupabaseBackend implements Backend {
     const { data, error } = await this.client.rpc('office_branding');
     if (error || !data) return null;
     return data as Branding;
+  }
+
+  async clientPortal(token: string): Promise<PortalData | null> {
+    const { data, error } = await this.client.rpc('client_portal', { p_token: token });
+    if (error) {
+      if (/could not find the function|PGRST202/i.test(`${error.message} ${error.code ?? ''}`)) {
+        throw new Error('O portal do cliente ainda não foi ativado pelo escritório.');
+      }
+      fail(error);
+    }
+    return (data as PortalData | null) ?? null;
   }
 
   async currentUserId() {

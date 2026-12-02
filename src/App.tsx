@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useMatch } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataProvider, useData } from './context/DataContext';
 import { ToastProvider } from './context/ToastContext';
@@ -25,6 +25,7 @@ const FinanceReportPage = lazy(() => import('./pages/FinanceReportPage'));
 const TeamPage = lazy(() => import('./pages/TeamPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const ClientPortalPage = lazy(() => import('./pages/ClientPortalPage'));
 
 function FullScreenLoader() {
   return (
@@ -99,14 +100,31 @@ function Gate() {
   );
 }
 
+/** Portal do cliente (/portal/:token): público, sem login e sem o menu do sistema. */
+function Root() {
+  const portal = useMatch('/portal/:token');
+  if (portal) {
+    return (
+      <Suspense fallback={<FullScreenLoader />}>
+        <Routes>
+          <Route path="/portal/:token" element={<ClientPortalPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+  return (
+    <AuthProvider>
+      <Gate />
+    </AuthProvider>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
         <BrandingProvider>
-          <AuthProvider>
-            <Gate />
-          </AuthProvider>
+          <Root />
         </BrandingProvider>
       </ToastProvider>
     </BrowserRouter>

@@ -22,7 +22,8 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
 
   // Título da aba e favicon acompanham a marca do escritório
   useEffect(() => {
-    document.title = `${branding.office_name} · Gestão de projetos`;
+    // Portal do cliente: título próprio (o cliente não vê "Gestão de projetos")
+    document.title = window.location.pathname.startsWith('/portal/') ? `Portal do cliente · ${branding.office_name}` : `${branding.office_name} · Gestão de projetos`;
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (link) {
       link.href = branding.logo_url ?? '/favicon.svg';

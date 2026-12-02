@@ -1,3 +1,4 @@
+import type { PortalData } from '../clientPortal';
 import type { ModuleKey, Profile, Role, TableName, Tables } from '../types';
 
 export interface NewUserInput {
@@ -35,6 +36,8 @@ export interface Backend {
 
   /** Nome e logo do escritório — disponível antes do login (tela de entrada). */
   getBranding(): Promise<Branding | null>;
+  /** Portal do cliente: dados do cliente dono do link (sem login). null = link inválido ou desativado. */
+  clientPortal(token: string): Promise<PortalData | null>;
 
   // Autenticação
   currentUserId(): Promise<string | null>;

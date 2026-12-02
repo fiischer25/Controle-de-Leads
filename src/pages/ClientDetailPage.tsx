@@ -9,6 +9,7 @@ import { digitsOnly, formatCurrency, formatDate, formatDateShort, isoToLocalTime
 import { ActionLink, AvatarStack, BackLink, Button, ConfirmDialog, EmptyState, IconButton, PageHeader, SectionHeader, StatusBadge } from '../components/ui';
 import { ClientEditModal } from '../components/clients/ClientEditModal';
 import { ClientFinanceSection } from '../components/finance/ClientFinanceSection';
+import { ClientPortalSection } from '../components/clients/ClientPortalSection';
 import { ProjectFormModal } from '../components/projects/ProjectFormModal';
 import { useProjectSummaries } from '../components/projects/useProjectSummaries';
 import { projectRail, templatePhasesByType } from '../components/projects/rail';
@@ -173,6 +174,8 @@ export default function ClientDetailPage() {
         </div>
 
         <aside className="min-w-0 space-y-10">
+          <ClientPortalSection client={client} projects={projects.map((s) => s.project)} />
+
           <section aria-labelledby="dados" className="panel">
             <SectionHeader id="dados" title="Dados" />
             <dl>
