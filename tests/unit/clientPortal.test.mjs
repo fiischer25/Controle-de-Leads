@@ -11,7 +11,7 @@ import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'airos-portal-'));
 const out = join(dir, 'clientPortal.mjs');
 await build({ entryPoints: [new URL('../../src/lib/clientPortal.ts', import.meta.url).pathname], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
-const { portalView, portalPhases, portalFinance, cleanUrl, isOneDriveUrl, newPortalToken, portalUrl } = await import(out);
+const { portalView, portalPhases, portalFinance, portalSchedule, cleanUrl, isOneDriveUrl, newPortalToken, portalUrl } = await import(out);
 rmSync(dir, { recursive: true, force: true });
 
 const T = '2026-11-20';
@@ -106,4 +106,52 @@ test('link: endereço, OneDrive e código secreto', () => {
   assert.match(a, /^[A-Za-z2-9]{32}$/);
   assert.notEqual(a, b);
   assert.equal(portalUrl('abc', 'https://app.airos.com.br/'), 'https://app.airos.com.br/portal/abc');
+});
+
+test('cronograma: barras de início e fim no período, meses e hoje', () => {
+  const ph = portalPhases(tasks, 'em_andamento');
+  const s = portalSchedule(ph, T, '2026-09-01', '2027-01-10');
+  assert.equal(s.start, '2026-09-01');
+  assert.equal(s.end, '2027-01-10');
+  const total = 132; // 01/09/2026 a 10/01/2027, dias corridos
+  const [ld, ep, ap] = s.rows;
+  assert.deepEqual([ld.start, ld.end, ld.days, ld.left], ['2026-09-01', '2026-09-12', 12, 0]);
+  assert.equal(ld.width, Math.round((12 / total) * 10000) / 100);
+  assert.deepEqual([ep.start, ep.end, ep.days], ['2026-10-01', '2026-11-30', 61]);
+  assert.equal(ep.left, Math.round((30 / total) * 10000) / 100);
+  assert.equal(ap.state, 'next');
+  assert.deepEqual(s.months.map((m) => m.label), ['set 26', 'out', 'nov', 'dez', 'jan 27']);
+  assert.ok(s.today > 50 && s.today < 70, `hoje: ${s.today}`);
+  // Hoje fora do período e etapa sem datas
+  assert.equal(portalSchedule(ph, '2027-03-01').today, null);
+  const nodate = portalSchedule([...ph, { name: 'Obra', state: 'next', start: null, end: null, finishedAt: null, days: null }], T);
+  assert.deepEqual([nodate.rows.at(-1).left, nodate.rows.at(-1).days], [null, null]);
+  assert.equal(portalSchedule([{ name: 'X', state: 'next', start: null, end: null, finishedAt: null, days: null }], T), null);
+});
+
+test('atas: só as que o banco mandou, mais recentes primeiro, link com https', () => {
+  const v = portalView(
+    {
+      office: null,
+      client: { name: 'Joana', finance: false },
+      projects: [
+        project({
+          minutes: [
+            { id: 'a', date: '2026-10-01', title: 'Briefing', participants: null, topics: 'x', decisions: null, next_steps: null, file_url: null },
+            { id: 'b', date: '2026-11-05', title: 'Estudo', participants: 'Joana', topics: null, decisions: 'Aprovado', next_steps: null, file_url: '1drv.ms/b/ata' },
+          ],
+        }),
+      ],
+      tasks,
+      entries: [],
+    },
+    T,
+  );
+  const p = v.projects[0];
+  assert.deepEqual(p.minutes.map((m) => m.title), ['Estudo', 'Briefing']);
+  assert.equal(p.minutes[0].file_url, 'https://1drv.ms/b/ata');
+  assert.equal(p.daysLeft, 73, '20/11 a 01/02');
+  assert.ok(p.schedule, 'cronograma');
+  // Banco sem a migração das atas: lista vazia
+  assert.deepEqual(portalView({ office: null, client: { name: 'J', finance: false }, projects: [project({})], tasks: [], entries: [] }, T).projects[0].minutes, []);
 });

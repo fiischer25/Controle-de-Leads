@@ -7,6 +7,7 @@ import { PlannedActualTab } from '../components/projects/PlannedActualTab';
 import { ProjectTasksTable } from '../components/projects/ProjectTasksTable';
 import { ClientEditModal } from '../components/clients/ClientEditModal';
 import { ClientFilesSection } from '../components/projects/ClientFilesSection';
+import { ProjectMinutes } from '../components/projects/ProjectMinutes';
 import { WonDealModal } from '../components/leads/WonDealModal';
 import { FilesSection } from '../components/files/FilesSection';
 import { planSummary } from '../lib/paymentPlan';
@@ -68,7 +69,7 @@ import { commonAssignee } from '../components/tasks/taskBuckets';
 /** Opção do seletor de status que volta ao automático. */
 const AUTO = '__auto';
 
-type Tab = 'tasks' | 'timeline' | 'team' | 'info' | 'finance' | 'planned' | 'activity';
+type Tab = 'tasks' | 'timeline' | 'team' | 'info' | 'minutes' | 'finance' | 'planned' | 'activity';
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
@@ -86,7 +87,9 @@ export default function ProjectDetailPage() {
         ? 'planned'
         : params.get('aba') === 'informacoes'
           ? 'info'
-          : 'tasks',
+          : params.get('aba') === 'atas'
+            ? 'minutes'
+            : 'tasks',
   );
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -329,6 +332,7 @@ export default function ProjectDetailPage() {
           { id: 'timeline', label: 'Cronograma' },
           { id: 'team', label: 'Equipe e horas', count: people.length },
           { id: 'info', label: 'Informações' },
+          { id: 'minutes', label: 'Atas', count: project.meeting_minutes?.length || undefined },
           ...(can('financeiro') ? [{ id: 'finance' as const, label: 'Financeiro' }, { id: 'planned' as const, label: 'Previsto × realizado' }] : []),
           { id: 'activity', label: 'Atividade' },
         ]}
@@ -422,6 +426,8 @@ export default function ProjectDetailPage() {
         {tab === 'team' && <TeamTab project={project} tasks={tasks} />}
 
         {tab === 'info' && <InfoTab project={project} onEditProject={() => setEditing(true)} />}
+
+        {tab === 'minutes' && <ProjectMinutes project={project} phase={phases.includes(phase) ? phase : undefined} clientName={client?.name} />}
 
         {tab === 'finance' && can('financeiro') && <ProjectFinanceTab project={project} />}
 
