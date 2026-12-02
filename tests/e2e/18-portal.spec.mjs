@@ -1,7 +1,7 @@
 // Portal do cliente: pasta do OneDrive no projeto, criar o acesso na ficha do cliente, o cliente
 // abre o link (sem login) e vê projetos, etapas, botão da pasta, aguardando o retorno dele e as
 // parcelas; esconder as parcelas, trocar o link, desativar e celular.
-import { BASE, eq, ls, ok, openApp, patchTable, setupAdmin, spec } from './lib.mjs';
+import { BASE, eq, FIXTURES, ls, ok, openApp, patchTable, setupAdmin, spec } from './lib.mjs';
 
 const FOLDER = 'https://1drv.ms/f/s!Exemplo-Pasta-Cliente';
 
@@ -55,6 +55,14 @@ export default async function ({ browser }) {
       await box.locator('[data-client-files-link]').waitFor();
       eq(await box.locator('[data-client-files-link]').getAttribute('href'), FOLDER, 'link salvo');
       eq((await ls(page, 'projects')).find((p) => p.id === project.id).client_files_url, FOLDER, 'gravado no projeto');
+      // Documentos: tudo o que for anexado aparece para o cliente
+      const docs = page.locator('section[aria-labelledby="info-documentos"]');
+      await docs.locator('[data-documents-portal-note]').getByText('Aparece para o cliente quando ele tiver acesso ao portal.').waitFor();
+      const before = ((await ls(page, 'projects')).find((p) => p.id === project.id).attachments ?? []).length;
+      await page.getByLabel('Anexar documento ao projeto').setInputFiles(FIXTURES + 'nota.pdf');
+      await docs.getByText('nota.pdf').waitFor();
+      eq(((await ls(page, 'projects')).find((p) => p.id === project.id).attachments ?? []).length, before + 1, 'documento anexado');
+      s.ctx.docs = before + 1;
       await box.getByRole('link', { name: 'Criar acesso' }).click();
       await page.waitForURL(new RegExp(`/clientes/${s.ctx.client.id}`));
     },
@@ -144,8 +152,23 @@ export default async function ({ browser }) {
       ok((await first.getAttribute('data-start')) <= (await first.getAttribute('data-end')), 'início antes do fim');
       ok(/\d{2}\/\d{2} → \d{2}\/\d{2} · \d+ dias?/.test(await first.innerText()), `datas: ${await first.innerText()}`);
 
+      // Documentos do projeto: os mesmos de Informações → Documentos, e abrem
+      await portal.getByRole('tab', { name: 'Visão geral' }).click();
+      await main.getByLabel('Documentos recentes').getByText('nota.pdf').waitFor();
+      await portal.getByRole('tab', { name: /^Atas e documentos/ }).click();
+      const docs = portal.locator('[data-portal-documents] [data-portal-document]');
+      await docs.first().waitFor();
+      eq(await docs.count(), s.ctx.docs, 'documentos no portal');
+      const doc = portal.locator('[data-portal-document="nota.pdf"]');
+      ok((await doc.innerText()).includes('PDF'), 'tipo do documento');
+      // Abre o link temporário do arquivo em nova aba (aqui, só guardamos o endereço)
+      await page.evaluate(() => {
+        window.open = () => ({ location: { set href(v) { window.__opened = v; } }, close() {} });
+      });
+      await doc.getByRole('button').click();
+      await page.waitForFunction(() => String(window.__opened || '').startsWith('blob:'));
+
       // Atas: só a visível para o cliente
-      await portal.getByRole('tab', { name: /^Atas/ }).click();
       const minutes = portal.locator('[data-portal-minute]');
       await minutes.first().waitFor();
       eq(await minutes.count(), 1, 'uma ata para o cliente');

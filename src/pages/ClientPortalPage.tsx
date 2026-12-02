@@ -5,13 +5,17 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Check, ExternalLink, FileText, FolderOpen, Hourglass, Lock } from 'lucide-react';
+import { ArrowRight, Check, Download, ExternalLink, FileText, FolderOpen, Hourglass, Image as ImageIcon, Lock } from 'lucide-react';
 import { backend } from '../lib/backend';
 import { useBranding } from '../context/BrandingContext';
+import { useToast } from '../context/ToastContext';
+import { formatBytes, openTeamFile } from '../lib/teamFiles';
 import {
+  documentKind,
   portalView,
   upcomingPhases,
   type PortalData,
+  type PortalDocument,
   type PortalFinance,
   type PortalMinute,
   type PortalPhase,
@@ -67,7 +71,7 @@ export default function ClientPortalPage() {
     ? [
         { id: 'visao', label: 'Visão geral' },
         ...(project.schedule ? [{ id: 'cronograma' as const, label: 'Cronograma' }] : []),
-        { id: 'atas', label: 'Atas', count: project.minutes.length || undefined },
+        { id: 'atas', label: 'Atas e documentos', count: project.minutes.length + project.documents.length || undefined },
         ...(view?.finance ? [{ id: 'pagamentos' as const, label: 'Pagamentos' }] : []),
       ]
     : [];
@@ -172,7 +176,12 @@ export default function ClientPortalPage() {
             {project.waiting && <WaitingNotice project={project} />}
             {tab === 'visao' && <Overview project={project} finance={view.finance} onTab={(t) => go({ aba: t })} />}
             {tab === 'cronograma' && project.schedule && <ScheduleCard schedule={project.schedule} waitingPhase={project.waiting?.phase ?? null} />}
-            {tab === 'atas' && <Minutes minutes={project.minutes} />}
+            {tab === 'atas' && (
+              <div className="space-y-10">
+                <Documents documents={project.documents} />
+                <Minutes minutes={project.minutes} />
+              </div>
+            )}
             {tab === 'pagamentos' && view.finance && <FinanceCard finance={view.finance} />}
           </main>
         </>
@@ -380,6 +389,17 @@ function Overview({ project: p, finance, onTab }: { project: PortalProject; fina
           )}
         </section>
 
+        {p.documents.length > 0 && (
+          <section className="panel !pb-3" aria-label="Documentos recentes">
+            <SectionTitle aside={<LinkButton onClick={() => onTab('atas')}>Todos</LinkButton>}>Documentos</SectionTitle>
+            <ul>
+              {p.documents.slice(0, 3).map((d) => (
+                <DocumentRow key={d.id} doc={d} compact />
+              ))}
+            </ul>
+          </section>
+        )}
+
         {finance?.next && (
           <section className="panel !pb-4" aria-label="Próximo pagamento">
             <SectionTitle aside={<LinkButton onClick={() => onTab('pagamentos')}>Pagamentos</LinkButton>}>Próximo pagamento</SectionTitle>
@@ -544,16 +564,73 @@ function Legend({ className, children }: { className: string; children: ReactNod
   );
 }
 
+function Documents({ documents }: { documents: PortalDocument[] }) {
+  return (
+    <section data-portal-documents>
+      <SectionTitle aside={documents.length > 0 && <span className="text-[13px] tabular text-faint">{documents.length}</span>}>Documentos do projeto</SectionTitle>
+      {documents.length === 0 ? (
+        <div className="panel py-8 text-center text-body text-muted">Os documentos do projeto (contrato, plantas, memoriais) aparecem aqui.</div>
+      ) : (
+        <ul className="panel !py-1">
+          {documents.map((d) => (
+            <DocumentRow key={d.id} doc={d} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DocumentRow({ doc: d, compact }: { doc: PortalDocument; compact?: boolean }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const kind = documentKind(d);
+  const open = async () => {
+    setBusy(true);
+    try {
+      await openTeamFile({ id: d.id, name: d.name, path: d.path, size: d.size ?? 0, type: d.type ?? '', uploaded_at: d.uploaded_at ?? '' });
+    } catch {
+      toast.error('Não foi possível abrir o documento agora. Tente de novo ou fale com o escritório.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li className={cn('border-hairline', compact ? 'border-t' : 'border-b last:border-b-0')} data-portal-document={d.name}>
+      <button type="button" onClick={open} disabled={busy} className={cn('group flex w-full items-center gap-3 text-left', compact ? 'py-2.5' : 'py-3.5')}>
+        <span
+          className={cn(
+            'flex shrink-0 items-center justify-center rounded-[2px]',
+            compact ? 'h-8 w-8' : 'h-10 w-10',
+            kind === 'PDF' ? 'bg-[#232323] text-[#E6DACF]' : 'bg-stone-100 text-stone-600',
+          )}
+        >
+          {kind === 'Imagem' ? <ImageIcon className="h-4 w-4" strokeWidth={1.6} /> : <FileText className="h-4 w-4" strokeWidth={1.6} />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={cn('block truncate text-ink group-hover:underline group-hover:underline-offset-4', compact ? 'text-[13px]' : 'text-[14px] font-medium')}>{d.name}</span>
+          <span className="block text-[12px] tabular text-faint">
+            {[kind, d.size ? formatBytes(d.size) : null, d.uploaded_at ? formatDate(d.uploaded_at.slice(0, 10)) : null].filter(Boolean).join(' · ')}
+          </span>
+        </span>
+        {!compact && (
+          <span className="hidden h-9 shrink-0 items-center gap-1.5 rounded-[2px] border border-line-strong px-3 text-[13px] font-medium group-hover:bg-canvas sm:inline-flex">
+            {busy ? <span className="spinner" aria-hidden /> : <Download className="h-3.5 w-3.5" strokeWidth={1.8} />}
+            Abrir
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
+
 function Minutes({ minutes }: { minutes: PortalMinute[] }) {
   if (!minutes.length) {
     return (
-      <div className="panel py-14 text-center" data-portal-minutes>
-        <span className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-[2px] bg-stone-100 text-stone-600">
-          <FileText className="h-5 w-5" strokeWidth={1.6} />
-        </span>
-        <h2 className="font-display text-[18px] font-semibold">Nenhuma ata ainda</h2>
-        <p className="mx-auto mt-1.5 max-w-sm text-body text-muted">As atas das reuniões, com o que foi conversado e decidido, aparecem aqui.</p>
-      </div>
+      <section data-portal-minutes>
+        <SectionTitle>Atas de reunião</SectionTitle>
+        <div className="panel py-8 text-center text-body text-muted">As atas das reuniões, com o que foi conversado e decidido, aparecem aqui.</div>
+      </section>
     );
   }
   return (
