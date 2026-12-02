@@ -6,6 +6,7 @@ import { ProjectFinanceTab } from '../components/finance/ProjectFinanceTab';
 import { PlannedActualTab } from '../components/projects/PlannedActualTab';
 import { ProjectTasksTable } from '../components/projects/ProjectTasksTable';
 import { ClientEditModal } from '../components/clients/ClientEditModal';
+import { ClientFilesSection } from '../components/projects/ClientFilesSection';
 import { WonDealModal } from '../components/leads/WonDealModal';
 import { FilesSection } from '../components/files/FilesSection';
 import { planSummary } from '../lib/paymentPlan';
@@ -77,9 +78,15 @@ export default function ProjectDetailPage() {
   const navigate = useNavigate();
   const openTask = useOpenTask();
   const [params] = useSearchParams();
-  // ?aba=financeiro abre direto no Financeiro (link da Rentabilidade)
+  // ?aba=financeiro abre direto no Financeiro (link da Rentabilidade); ?aba=informacoes, nas Informações
   const [tab, setTab] = useState<Tab>(() =>
-    can('financeiro') && params.get('aba') === 'financeiro' ? 'finance' : can('financeiro') && params.get('aba') === 'previsto' ? 'planned' : 'tasks',
+    can('financeiro') && params.get('aba') === 'financeiro'
+      ? 'finance'
+      : can('financeiro') && params.get('aba') === 'previsto'
+        ? 'planned'
+        : params.get('aba') === 'informacoes'
+          ? 'info'
+          : 'tasks',
   );
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -626,6 +633,7 @@ function InfoTab({ project, onEditProject }: { project: Project; onEditProject: 
           <p className="text-[13px] text-faint">Cliente não encontrado.</p>
         )}
       </section>
+      <ClientFilesSection project={project} client={client} />
       {lead && (can('comercial') || can('financeiro')) && (
         <section aria-labelledby="info-contrato" className="panel">
           <SectionHeader

@@ -2,6 +2,7 @@ import type { Profile, TableName, Tables } from '../types';
 import { TABLES } from '../types';
 import { nowIso, uid } from '../utils';
 import type { Backend, Branding, NewUserInput, UpdateUserAuthInput } from './types';
+import type { PortalData } from '../clientPortal';
 import { DEFAULT_PERMISSIONS } from '../permissions';
 
 /**
@@ -74,6 +75,35 @@ export class LocalBackend implements Backend {
   async getBranding(): Promise<Branding | null> {
     const s = this.rows('app_settings')[0];
     return s ? { office_name: s.office_name, logo_url: s.logo_url ?? null } : null;
+  }
+
+  async clientPortal(token: string): Promise<PortalData | null> {
+    const clients = this.rows('clients');
+    const c = token.length >= 24 ? clients.find((x) => x.portal_enabled && x.portal_token === token) : undefined;
+    if (!c) return null;
+    this.save('clients', clients.map((x) => (x.id === c.id ? { ...x, portal_viewed_at: new Date().toISOString() } : x)));
+    const types = Object.fromEntries(this.rows('project_types').map((t) => [t.id, t.name]));
+    const projects = this.rows('projects').filter((p) => p.client_id === c.id && p.status !== 'cancelado');
+    const pids = new Set(projects.map((p) => p.id));
+    const s = this.rows('app_settings')[0];
+    const finance = c.portal_finance ?? true;
+    return {
+      office: s ? { office_name: s.office_name, logo_url: s.logo_url ?? null } : null,
+      client: { name: c.name, finance },
+      projects: projects.map((p) => ({
+        id: p.id, code: p.code, name: p.name, type: types[p.project_type_id] ?? null, status: p.status,
+        macro_stage: p.macro_stage ?? null, client_waits: p.client_waits ?? [], start_date: p.start_date, due_date: p.due_date,
+        completed_at: p.completed_at, site_city: p.site_city, client_files_url: p.client_files_url ?? null,
+      })),
+      tasks: this.rows('tasks')
+        .filter((t) => t.project_id && pids.has(t.project_id))
+        .map((t) => ({ project_id: t.project_id!, phase: t.phase, status: t.status, position: t.position, start_date: t.start_date, due_date: t.due_date, completed_at: t.completed_at })),
+      entries: finance
+        ? this.rows('finance_entries')
+            .filter((e) => e.kind === 'receita' && (e.client_id === c.id || (e.project_id && pids.has(e.project_id))))
+            .map((e) => ({ id: e.id, description: e.description, amount: e.amount, due_date: e.due_date, paid_at: e.paid_at, installment: e.installment, installments: e.installments, project_id: e.project_id }))
+        : [],
+    };
   }
 
   async currentUserId() {
