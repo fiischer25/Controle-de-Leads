@@ -169,6 +169,25 @@ export interface ProjectLink {
   url: string;
 }
 
+/** Ata de reunião do projeto. shared = aparece para o cliente no portal. */
+export interface MeetingMinute {
+  id: string;
+  /** Data da reunião (AAAA-MM-DD). */
+  date: string;
+  title: string;
+  participants: string | null;
+  /** Assuntos tratados. */
+  topics: string | null;
+  decisions: string | null;
+  next_steps: string | null;
+  /** Link da ata em PDF (ex.: OneDrive). */
+  file_url: string | null;
+  shared: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
 /** Período em que o projeto ficou com o cliente analisando uma etapa (datas AAAA-MM-DD). */
 export interface ClientWait {
   phase: string;
@@ -202,6 +221,8 @@ export interface Project {
   description: string | null;
   notes: string | null;
   links: ProjectLink[];
+  /** Atas de reunião do projeto (migração 20261028). */
+  meeting_minutes?: MeetingMinute[];
   /** Pasta do cliente no OneDrive: vira o botão "Abrir arquivos do projeto" no portal (migração 20261027). */
   client_files_url?: string | null;
   /** Documentos do projeto (contrato assinado, plantas, memoriais...). */

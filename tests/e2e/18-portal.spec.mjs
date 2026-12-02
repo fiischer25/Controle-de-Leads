@@ -83,21 +83,78 @@ export default async function ({ browser }) {
   );
 
   await s.step(
-    'o cliente abre o link: projetos, etapas, pasta e parcelas (sem login e sem menu)',
+    'projeto → Atas: uma ata para o cliente e uma só do escritório',
+    async () => {
+      const { project } = s.ctx;
+      await page.goto(`${BASE}/projetos/${project.id}?aba=atas`);
+      const tab = page.locator('[data-project-minutes]');
+      await tab.getByText('Nenhuma ata registrada').waitFor();
+      await tab.getByRole('button', { name: 'Nova ata' }).click();
+      let dialog = page.getByRole('dialog');
+      await dialog.getByPlaceholder('Ex.: Apresentação do estudo preliminar').fill('Apresentação do estudo');
+      await dialog.getByPlaceholder('O que foi apresentado e conversado').fill('Plantas e volumetria.');
+      await dialog.getByPlaceholder('O que ficou aprovado ou definido').fill('Aprovada a planta do térreo.');
+      await dialog.getByPlaceholder('Quem faz o quê e até quando').fill('Escritório envia a revisão.');
+      await dialog.getByPlaceholder('Link do arquivo no OneDrive').fill('1drv.ms/b/ata-exemplo');
+      await dialog.getByRole('button', { name: 'Registrar ata' }).click();
+      await tab.locator('[data-minute="Apresentação do estudo"] [data-minute-shared="sim"]').waitFor();
+      // Ata interna: não vai para o cliente
+      await tab.getByRole('button', { name: 'Nova ata' }).click();
+      dialog = page.getByRole('dialog');
+      await dialog.getByPlaceholder('Ex.: Apresentação do estudo preliminar').fill('Alinhamento interno');
+      await dialog.getByRole('switch').click();
+      await dialog.getByRole('button', { name: 'Registrar ata' }).click();
+      await tab.locator('[data-minute="Alinhamento interno"] [data-minute-shared="nao"]').waitFor();
+      const saved = (await ls(page, 'projects')).find((p) => p.id === project.id).meeting_minutes;
+      eq(saved.map((m) => [m.title, m.shared]).sort(), [['Alinhamento interno', false], ['Apresentação do estudo', true]], 'atas gravadas');
+      eq(saved.find((m) => m.shared).file_url, 'https://1drv.ms/b/ata-exemplo', 'link do PDF');
+      // Editar
+      await tab.getByRole('button', { name: 'Editar Apresentação do estudo' }).click();
+      await page.getByRole('dialog').getByPlaceholder('Cliente, arquiteto, engenheiro…').fill('Cliente e arquiteta');
+      await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
+      await tab.locator('[data-minute="Apresentação do estudo"]').getByText('Cliente e arquiteta').waitFor();
+    },
+    page,
+  );
+
+  await s.step(
+    'o cliente abre o link: visão geral, cronograma, atas e pagamentos (sem login e sem menu)',
     async () => {
       const { project, client } = s.ctx;
       await page.goto(s.ctx.url);
       const portal = page.locator('[data-client-portal]');
-      await portal.getByRole('heading', { name: `Olá, ${client.name.trim().split(/\s+/)[0]}` }).waitFor();
+      eq(await portal.locator('[data-portal-greeting]').innerText(), client.name.trim().split(/\s+/)[0], 'saudação');
+      await portal.getByRole('heading', { level: 1, name: project.name }).waitFor();
       ok(!(await page.locator('nav[aria-label="Navegação principal"]').count()), 'sem o menu do sistema');
-      const card = portal.locator(`[data-portal-project="${project.name}"]`);
-      await card.waitFor();
-      eq(await card.locator('[data-portal-files]').getAttribute('href'), FOLDER, 'botão da pasta');
-      ok((await card.locator('[data-portal-files]').innerText()).includes('Abrir arquivos do projeto'), 'texto do botão');
-      ok((await card.locator('[data-portal-phase]').count()) >= 1, 'etapas');
-      eq(await card.locator('[data-portal-phase][data-state="current"]').count(), 1, 'uma etapa atual');
-      ok(/^\d+%$/.test(await card.locator('[data-portal-progress]').innerText()), 'andamento');
-      // Parcelas: só as receitas do cliente
+      eq(await portal.locator('[data-portal-files]').getAttribute('href'), FOLDER, 'botão da pasta');
+      ok((await portal.locator('[data-portal-files]').innerText()).includes('Abrir arquivos do projeto'), 'texto do botão');
+      ok(/^\d+%$/.test(await portal.locator('[data-portal-progress]').innerText()), 'andamento');
+      const main = portal.locator(`[data-portal-project="${project.name}"]`);
+      ok((await main.locator('[data-portal-phase]').count()) >= 1, 'etapas');
+      eq(await main.locator('[data-portal-phase][data-state="current"]').count(), 1, 'uma etapa atual');
+      await main.getByLabel('Última reunião').getByText('Apresentação do estudo').waitFor();
+      eq((await page.title()).startsWith('Portal do cliente'), true, 'título');
+
+      // Cronograma: uma linha por etapa, com início e fim
+      await portal.getByRole('tab', { name: 'Cronograma' }).click();
+      await page.waitForURL(/aba=cronograma/);
+      const rows = portal.locator('[data-portal-schedule] [data-schedule-row]');
+      eq(await rows.count(), await ls(page, 'tasks').then((t) => new Set(t.filter((x) => x.project_id === project.id).map((x) => x.phase || 'Geral')).size), 'etapas no cronograma');
+      const first = rows.first();
+      ok((await first.getAttribute('data-start')) <= (await first.getAttribute('data-end')), 'início antes do fim');
+      ok(/\d{2}\/\d{2} → \d{2}\/\d{2} · \d+ dias?/.test(await first.innerText()), `datas: ${await first.innerText()}`);
+
+      // Atas: só a visível para o cliente
+      await portal.getByRole('tab', { name: /^Atas/ }).click();
+      const minutes = portal.locator('[data-portal-minute]');
+      await minutes.first().waitFor();
+      eq(await minutes.count(), 1, 'uma ata para o cliente');
+      ok((await minutes.innerText()).includes('Aprovada a planta do térreo.'), 'decisões');
+      eq(await minutes.locator('[data-portal-minute-file]').getAttribute('href'), 'https://1drv.ms/b/ata-exemplo', 'PDF da ata');
+      ok(!(await portal.innerText()).includes('Alinhamento interno'), 'ata interna escondida');
+
+      // Pagamentos: só as receitas do cliente
+      await portal.getByRole('tab', { name: 'Pagamentos' }).click();
       const fin = portal.locator('[data-portal-finance]');
       await fin.waitFor();
       eq(await fin.locator('[data-portal-installment]').count(), s.ctx.installments, 'parcelas (sem a despesa)');
@@ -106,7 +163,6 @@ export default async function ({ browser }) {
       ok((await fin.locator('[data-portal-installment="vencida"]').count()) >= 1, 'vencida');
       ok((await fin.innerText()).includes('vencido'), 'aviso de vencida');
       ok(!(await portal.innerText()).includes('Despesa interna'), 'despesa escondida');
-      eq((await page.title()).startsWith('Portal do cliente'), true, 'título');
     },
     page,
   );
@@ -122,13 +178,12 @@ export default async function ({ browser }) {
         'return rows.map((r) => (r.id === arg.id ? { ...r, macro_stage: "Aguardando retorno cliente", client_waits: [{ phase: arg.phase, started_at: arg.start, ended_at: null }] } : r));',
         { id: project.id, phase: 'Estudo preliminar', start },
       );
-      await page.reload();
-      const card = page.locator(`[data-portal-project="${project.name}"]`);
-      const notice = card.locator('[data-portal-waiting]');
+      await page.goto(s.ctx.url);
+      const notice = page.locator('[data-portal-waiting]');
       await notice.waitFor();
       eq(await notice.getAttribute('data-portal-waiting'), '6', 'dias com o cliente');
       ok((await notice.innerText()).includes('Aguardando seu retorno'), 'aviso');
-      eq(await card.locator('[data-portal-stage]').innerText(), 'Estudo preliminar', 'etapa atual = etapa em análise');
+      eq(await page.locator('[data-portal-stage]').innerText(), 'Estudo preliminar', 'etapa atual = etapa em análise');
     },
     page,
   );
@@ -143,9 +198,10 @@ export default async function ({ browser }) {
       ok((await box.locator('[data-portal-viewed]').innerText()).startsWith('Aberto pelo cliente em'), 'visto pelo cliente');
       await box.getByRole('switch').click();
       await page.waitForFunction((id) => JSON.parse(localStorage.getItem('airos:v1:clients')).find((c) => c.id === id).portal_finance === false, client.id);
-      await page.goto(s.ctx.url);
+      await page.goto(s.ctx.url + '?aba=pagamentos');
       await page.locator('[data-portal-project]').first().waitFor();
       eq(await page.locator('[data-portal-finance]').count(), 0, 'parcelas escondidas');
+      eq(await page.getByRole('tab', { name: 'Pagamentos' }).count(), 0, 'sem a aba Pagamentos');
 
       // Novo link: o anterior para de funcionar
       await page.goto(`${BASE}/clientes/${client.id}`);

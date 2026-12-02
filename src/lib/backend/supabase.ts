@@ -40,6 +40,9 @@ function translateError(message: string): string {
   if (/reference_month|member_id|payroll_day/i.test(message) && /column|schema cache/i.test(message)) {
     return 'O banco ainda não tem a folha de pagamento. Abra Configurações → Banco de dados e aplique “Folha de pagamento” (migração 20261026000000_finance_payroll.sql).';
   }
+  if (/meeting_minutes/i.test(message) && /column|schema cache/i.test(message)) {
+    return 'O banco ainda não guarda as atas de reunião. Abra Configurações → Banco de dados e aplique “Atas de reunião” (migração 20261028000000_project_meeting_minutes.sql).';
+  }
   if (/portal_token|portal_enabled|portal_finance|client_files_url/i.test(message) && /column|schema cache/i.test(message)) {
     return 'O banco ainda não tem o portal do cliente. Abra Configurações → Banco de dados e aplique “Portal do cliente” (migração 20261027000000_client_portal.sql).';
   }

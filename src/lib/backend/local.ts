@@ -94,6 +94,10 @@ export class LocalBackend implements Backend {
         id: p.id, code: p.code, name: p.name, type: types[p.project_type_id] ?? null, status: p.status,
         macro_stage: p.macro_stage ?? null, client_waits: p.client_waits ?? [], start_date: p.start_date, due_date: p.due_date,
         completed_at: p.completed_at, site_city: p.site_city, client_files_url: p.client_files_url ?? null,
+        minutes: (p.meeting_minutes ?? [])
+          .filter((m) => m.shared !== false)
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map((m) => ({ id: m.id, date: m.date, title: m.title, participants: m.participants, topics: m.topics, decisions: m.decisions, next_steps: m.next_steps, file_url: m.file_url })),
       })),
       tasks: this.rows('tasks')
         .filter((t) => t.project_id && pids.has(t.project_id))

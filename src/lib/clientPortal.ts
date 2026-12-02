@@ -5,6 +5,7 @@
 
 import type { ClientWait, ProjectStatus, TaskStatus } from './types';
 import { openWait, waitDays } from './clientWait';
+import { diffDays } from './utils';
 
 /** O que o banco devolve para o link do cliente. */
 export interface PortalData {
@@ -28,6 +29,19 @@ export interface PortalProjectRow {
   completed_at: string | null;
   site_city: string | null;
   client_files_url: string | null;
+  /** Atas visíveis para o cliente, mais recentes primeiro (migração 20261028; antes, ausente). */
+  minutes?: PortalMinute[] | null;
+}
+
+export interface PortalMinute {
+  id: string;
+  date: string;
+  title: string;
+  participants: string | null;
+  topics: string | null;
+  decisions: string | null;
+  next_steps: string | null;
+  file_url: string | null;
 }
 
 export interface PortalTaskRow {
@@ -60,6 +74,8 @@ export interface PortalPhase {
   end: string | null;
   /** Data em que a etapa terminou (última tarefa concluída). */
   finishedAt: string | null;
+  /** Dias corridos do início ao fim previstos (null sem as duas datas). */
+  days: number | null;
 }
 
 export interface PortalProject {
@@ -81,6 +97,31 @@ export interface PortalProject {
   start: string;
   due: string | null;
   finished: boolean;
+  /** Dias até a entrega prevista (negativo = passou; null = sem data ou finalizado). */
+  daysLeft: number | null;
+  minutes: PortalMinute[];
+  schedule: PortalSchedule | null;
+}
+
+export interface ScheduleRow {
+  name: string;
+  state: PhaseState;
+  start: string | null;
+  end: string | null;
+  days: number | null;
+  /** Posição e largura da barra no período do cronograma (0 a 100). null = sem datas. */
+  left: number | null;
+  width: number | null;
+}
+
+export interface PortalSchedule {
+  start: string;
+  end: string;
+  rows: ScheduleRow[];
+  /** Início de cada mês no período (0 a 100) e o nome curto ("out", "jan 27"). */
+  months: Array<{ key: string; label: string; left: number }>;
+  /** Hoje no período (0 a 100); null = fora do período. */
+  today: number | null;
 }
 
 export interface PortalInstallment extends PortalEntryRow {
@@ -149,7 +190,12 @@ export function portalPhases(tasks: PortalTaskRow[], status: ProjectStatus): Por
       start: minDate(list.map((t) => t.start_date)),
       end: maxDate(list.map((t) => t.due_date)),
       finishedAt: done ? day(maxDate(list.map((t) => t.completed_at))) : null,
+      days: null as number | null,
     };
+  }).map((ph) => {
+    const start = ph.start ?? ph.end;
+    const end = ph.end ?? ph.start;
+    return { ...ph, days: start && end && end >= start ? diffDays(start, end) + 1 : null };
   });
 }
 
@@ -199,6 +245,9 @@ export function portalView(data: PortalData, today: string): PortalView {
         start: p.start_date,
         due: p.due_date,
         finished,
+        daysLeft: !finished && p.due_date ? diffDays(today, p.due_date) : null,
+        minutes: [...(p.minutes ?? [])].map((m) => ({ ...m, file_url: cleanUrl(m.file_url) })).sort((a, b) => b.date.localeCompare(a.date)),
+        schedule: portalSchedule(phases, today, p.start_date, finished ? null : p.due_date),
       };
     })
     .sort((a, b) => order[a.status] - order[b.status] || b.start.localeCompare(a.start));
@@ -239,3 +288,52 @@ export function newPortalToken(): string {
 
 /** Endereço do portal para mandar ao cliente. */
 export const portalUrl = (token: string, origin: string) => `${origin.replace(/\/+$/, '')}/portal/${token}`;
+
+const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/**
+ * Cronograma do cliente: barras das etapas (início e fim) no período do projeto, os meses e a
+ * linha de hoje. Posições em % do período, para caber em qualquer largura de tela.
+ */
+export function portalSchedule(phases: PortalPhase[], today: string, projectStart?: string | null, projectDue?: string | null): PortalSchedule | null {
+  const dated = phases.filter((p) => p.start || p.end);
+  if (!dated.length) return null;
+  const starts = dated.map((p) => (p.start ?? p.end)!);
+  const ends = dated.map((p) => (p.end ?? p.start)!);
+  const start = [...starts, ...(projectStart ? [projectStart] : [])].sort()[0];
+  const end = [...ends, ...(projectDue ? [projectDue] : [])].sort().reverse()[0];
+  const total = diffDays(start, end) + 1;
+  const pos = (d: string) => Math.min(100, Math.max(0, (diffDays(start, d) / total) * 100));
+  const round = (n: number) => Math.round(n * 100) / 100;
+
+  const rows: ScheduleRow[] = phases.map((p) => {
+    const a = p.start ?? p.end;
+    const b = p.end ?? p.start;
+    if (!a || !b) return { name: p.name, state: p.state, start: null, end: null, days: null, left: null, width: null };
+    const [s0, e0] = a <= b ? [a, b] : [b, a];
+    const left = pos(s0);
+    const width = Math.max(1.2, ((diffDays(s0, e0) + 1) / total) * 100);
+    return { name: p.name, state: p.state, start: s0, end: e0, days: diffDays(s0, e0) + 1, left: round(Math.min(left, 100 - width)), width: round(width) };
+  });
+
+  const months: PortalSchedule['months'] = [];
+  const [y0, m0] = start.split('-').map(Number);
+  const span = diffDays(start, end);
+  const step = span > 540 ? 3 : span > 300 ? 2 : 1;
+  for (let i = 0; ; i++) {
+    const y = y0 + Math.floor((m0 - 1 + i) / 12);
+    const m = ((m0 - 1 + i) % 12) + 1;
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    const first = `${key}-01`;
+    if (first > end) break;
+    if (i % step) continue;
+    const label = i === 0 || m === 1 ? `${MONTHS_SHORT[m - 1]} ${String(y).slice(2)}` : MONTHS_SHORT[m - 1];
+    months.push({ key, label, left: round(first < start ? 0 : pos(first)) });
+  }
+
+  const t = today >= start && today <= end ? round(((diffDays(start, today) + 0.5) / total) * 100) : null;
+  return { start, end, rows, months, today: t };
+}
+
+/** Próximas etapas para o cliente: a atual e as seguintes (até n). */
+export const upcomingPhases = (phases: PortalPhase[], n = 3) => phases.filter((p) => p.state !== 'done').slice(0, n);
