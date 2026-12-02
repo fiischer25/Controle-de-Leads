@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, ExternalLink, HardHat, Hourglass, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Eye, HardHat, Hourglass, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { ProjectFinanceTab } from '../components/finance/ProjectFinanceTab';
 import { PlannedActualTab } from '../components/projects/PlannedActualTab';
@@ -676,7 +676,13 @@ function InfoTab({ project, onEditProject }: { project: Project; onEditProject: 
         empty="Contrato assinado, plantas, memoriais… Anexe ou arraste o arquivo para cá."
         inputLabel="Anexar documento ao projeto"
         heading={(action) => (
-          <SectionHeader id="info-documentos" title={`Documentos${project.attachments?.length ? ` · ${project.attachments.length}` : ''}`} aside={action} />
+          <>
+            <SectionHeader id="info-documentos" title={`Documentos${project.attachments?.length ? ` · ${project.attachments.length}` : ''}`} aside={action} />
+            <p className="-mt-1 mb-3 flex items-center gap-1.5 text-[12.5px] text-faint" data-documents-portal-note>
+              <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+              {client?.portal_enabled && client.portal_token ? 'Tudo o que for anexado aqui aparece para o cliente no portal.' : 'Aparece para o cliente quando ele tiver acesso ao portal.'}
+            </p>
+          </>
         )}
       />
       <section aria-labelledby="info-links" className="panel">

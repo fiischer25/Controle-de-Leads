@@ -11,7 +11,7 @@ import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'airos-portal-'));
 const out = join(dir, 'clientPortal.mjs');
 await build({ entryPoints: [new URL('../../src/lib/clientPortal.ts', import.meta.url).pathname], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
-const { portalView, portalPhases, portalFinance, portalSchedule, cleanUrl, isOneDriveUrl, newPortalToken, portalUrl } = await import(out);
+const { portalView, portalPhases, portalFinance, portalSchedule, documentKind, cleanUrl, isOneDriveUrl, newPortalToken, portalUrl } = await import(out);
 rmSync(dir, { recursive: true, force: true });
 
 const T = '2026-11-20';
@@ -154,4 +154,33 @@ test('atas: só as que o banco mandou, mais recentes primeiro, link com https', 
   assert.ok(p.schedule, 'cronograma');
   // Banco sem a migração das atas: lista vazia
   assert.deepEqual(portalView({ office: null, client: { name: 'J', finance: false }, projects: [project({})], tasks: [], entries: [] }, T).projects[0].minutes, []);
+});
+
+test('documentos do projeto: mais recentes primeiro e o tipo de cada arquivo', () => {
+  const v = portalView(
+    {
+      office: null,
+      client: { name: 'Joana', finance: false },
+      projects: [
+        project({
+          documents: [
+            { id: '1', name: 'Contrato.pdf', path: 'projetos/p1/a-contrato.pdf', size: 1000, type: 'application/pdf', uploaded_at: '2026-09-01T10:00:00Z' },
+            { id: '2', name: 'Planta.dwg', path: 'projetos/p1/b-planta.dwg', size: 5000, type: '', uploaded_at: '2026-11-01T10:00:00Z' },
+            { id: '3', name: 'Sem caminho.pdf', path: '', size: 1, type: 'application/pdf', uploaded_at: '2026-12-01T10:00:00Z' },
+          ],
+        }),
+      ],
+      tasks,
+      entries: [],
+    },
+    T,
+  );
+  assert.deepEqual(v.projects[0].documents.map((d) => d.name), ['Planta.dwg', 'Contrato.pdf']);
+  assert.deepEqual(
+    ['a.pdf', 'foto.JPG', 'orc.xlsx', 'memorial.docx', 'planta.dwg', 'x.zip', 'semext'].map((name) => documentKind({ name, type: '' })),
+    ['PDF', 'Imagem', 'Planilha', 'Documento', 'DWG', 'ZIP', 'Arquivo'],
+  );
+  assert.equal(documentKind({ name: 'scan', type: 'image/png' }), 'Imagem');
+  // Banco sem a migração dos documentos: lista vazia
+  assert.deepEqual(portalView({ office: null, client: { name: 'J', finance: false }, projects: [project({})], tasks: [], entries: [] }, T).projects[0].documents, []);
 });

@@ -31,6 +31,18 @@ export interface PortalProjectRow {
   client_files_url: string | null;
   /** Atas visíveis para o cliente, mais recentes primeiro (migração 20261028; antes, ausente). */
   minutes?: PortalMinute[] | null;
+  /** Documentos do projeto (Informações → Documentos; migração 20261029; antes, ausente). */
+  documents?: PortalDocument[] | null;
+}
+
+export interface PortalDocument {
+  id: string;
+  name: string;
+  /** Caminho no armazenamento de arquivos (bucket task-files). */
+  path: string;
+  size: number | null;
+  type: string | null;
+  uploaded_at: string | null;
 }
 
 export interface PortalMinute {
@@ -100,6 +112,8 @@ export interface PortalProject {
   /** Dias até a entrega prevista (negativo = passou; null = sem data ou finalizado). */
   daysLeft: number | null;
   minutes: PortalMinute[];
+  /** Documentos, mais recentes primeiro. */
+  documents: PortalDocument[];
   schedule: PortalSchedule | null;
 }
 
@@ -247,6 +261,9 @@ export function portalView(data: PortalData, today: string): PortalView {
         finished,
         daysLeft: !finished && p.due_date ? diffDays(today, p.due_date) : null,
         minutes: [...(p.minutes ?? [])].map((m) => ({ ...m, file_url: cleanUrl(m.file_url) })).sort((a, b) => b.date.localeCompare(a.date)),
+        documents: [...(p.documents ?? [])]
+          .filter((d) => d.path)
+          .sort((a, b) => (b.uploaded_at ?? '').localeCompare(a.uploaded_at ?? '')),
         schedule: portalSchedule(phases, today, p.start_date, finished ? null : p.due_date),
       };
     })
@@ -337,3 +354,14 @@ export function portalSchedule(phases: PortalPhase[], today: string, projectStar
 
 /** Próximas etapas para o cliente: a atual e as seguintes (até n). */
 export const upcomingPhases = (phases: PortalPhase[], n = 3) => phases.filter((p) => p.state !== 'done').slice(0, n);
+
+/** "PDF", "Imagem", "Planilha"… pelo tipo ou pela extensão do arquivo. */
+export function documentKind(d: Pick<PortalDocument, 'name' | 'type'>): string {
+  const ext = d.name.includes('.') ? (d.name.split('.').pop() ?? '').toLowerCase() : '';
+  if (d.type === 'application/pdf' || ext === 'pdf') return 'PDF';
+  if (d.type?.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) return 'Imagem';
+  if (['xls', 'xlsx', 'csv'].includes(ext)) return 'Planilha';
+  if (['doc', 'docx'].includes(ext)) return 'Documento';
+  if (ext === 'dwg') return 'DWG';
+  return ext ? ext.toUpperCase() : 'Arquivo';
+}
