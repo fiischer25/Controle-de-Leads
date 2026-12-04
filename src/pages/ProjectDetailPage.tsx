@@ -8,6 +8,7 @@ import { ProjectTasksTable } from '../components/projects/ProjectTasksTable';
 import { ClientEditModal } from '../components/clients/ClientEditModal';
 import { ClientFilesSection } from '../components/projects/ClientFilesSection';
 import { ProjectMinutes } from '../components/projects/ProjectMinutes';
+import { PortalOutdatedNotice } from '../components/clients/PortalOutdatedNotice';
 import { WonDealModal } from '../components/leads/WonDealModal';
 import { FilesSection } from '../components/files/FilesSection';
 import { planSummary } from '../lib/paymentPlan';
@@ -682,6 +683,7 @@ function InfoTab({ project, onEditProject }: { project: Project; onEditProject: 
               <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
               {client?.portal_enabled && client.portal_token ? 'Tudo o que for anexado aqui aparece para o cliente no portal.' : 'Aparece para o cliente quando ele tiver acesso ao portal.'}
             </p>
+            {client?.portal_enabled && <PortalOutdatedNotice className="mb-3" />}
           </>
         )}
       />
