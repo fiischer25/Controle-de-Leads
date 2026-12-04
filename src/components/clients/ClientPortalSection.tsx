@@ -11,6 +11,7 @@ import { newPortalToken, portalUrl } from '../../lib/clientPortal';
 import type { Client, Project } from '../../lib/types';
 import { digitsOnly, formatDateTime } from '../../lib/utils';
 import { ActionLink, Button, ConfirmDialog, Input, SectionHeader, Switch } from '../ui';
+import { PortalOutdatedNotice } from './PortalOutdatedNotice';
 
 export function ClientPortalSection({ client, projects }: { client: Client; projects: Project[] }) {
   const { updateClient } = useData();
@@ -57,6 +58,7 @@ export function ClientPortalSection({ client, projects }: { client: Client; proj
         title="Portal do cliente"
         aside={enabled ? <span className="text-[12.5px] font-medium text-success-fg">Ativo</span> : <span className="text-[12.5px] text-faint">Desativado</span>}
       />
+      {enabled && <PortalOutdatedNotice className="mb-3" />}
       {!enabled ? (
         <div className="border-t border-hairline py-4">
           <p className="text-[13px] leading-relaxed text-muted">

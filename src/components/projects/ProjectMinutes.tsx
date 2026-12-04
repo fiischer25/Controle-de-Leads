@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext';
 import { cleanUrl } from '../../lib/clientPortal';
 import type { MeetingMinute, Project } from '../../lib/types';
 import { cn, formatDate, nowIso, parseDate, today, uid } from '../../lib/utils';
+import { PortalOutdatedNotice } from '../clients/PortalOutdatedNotice';
 import { Button, ConfirmDialog, EmptyState, Field, IconButton, Input, Modal, Switch, Textarea } from '../ui';
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -25,6 +26,7 @@ export function ProjectMinutes({ project, phase, clientName }: { project: Projec
 
   return (
     <div data-project-minutes>
+      {portalOn && <PortalOutdatedNotice className="mb-4" />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-muted">
           {portalOn ? 'As atas visíveis aparecem para o cliente no portal.' : 'As atas visíveis aparecem para o cliente quando ele tiver acesso ao portal.'}
