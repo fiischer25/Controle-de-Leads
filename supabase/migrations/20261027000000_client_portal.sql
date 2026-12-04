@@ -21,6 +21,11 @@ alter table public.projects add column if not exists client_files_url text;
 alter table public.projects add column if not exists macro_stage text;
 alter table public.projects add column if not exists client_waits jsonb not null default '[]'::jsonb;
 
+alter table public.projects add column if not exists attachments jsonb not null default '[]'::jsonb;
+alter table public.projects add column if not exists meeting_minutes jsonb not null default '[]'::jsonb;
+
+-- A função client_portal é a mesma (completa) nas migrações 20261027, 20261028 e 20261029:
+-- aplicar qualquer uma delas, em qualquer ordem, deixa o portal com atas e documentos.
 create or replace function public.client_portal(p_token text)
 returns jsonb
 language plpgsql
@@ -53,7 +58,25 @@ begin
         'id', p.id, 'code', p.code, 'name', p.name, 'type', t.name, 'status', p.status,
         'macro_stage', p.macro_stage, 'client_waits', p.client_waits,
         'start_date', p.start_date, 'due_date', p.due_date, 'completed_at', p.completed_at,
-        'site_city', p.site_city, 'client_files_url', p.client_files_url
+        'site_city', p.site_city, 'client_files_url', p.client_files_url,
+        -- Atas visíveis para o cliente (sem quem escreveu)
+        'minutes', coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'id', m->>'id', 'date', m->>'date', 'title', m->>'title', 'participants', m->>'participants',
+            'topics', m->>'topics', 'decisions', m->>'decisions', 'next_steps', m->>'next_steps', 'file_url', m->>'file_url'
+          ) order by m->>'date' desc)
+          from jsonb_array_elements(coalesce(p.meeting_minutes, '[]'::jsonb)) m
+          where coalesce((m->>'shared')::boolean, true)
+        ), '[]'::jsonb),
+        -- Documentos do projeto (Informações → Documentos), sem quem anexou
+        'documents', coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'id', a->>'id', 'name', a->>'name', 'path', a->>'path', 'size', a->'size',
+            'type', a->>'type', 'uploaded_at', a->>'uploaded_at'
+          ) order by a->>'uploaded_at' desc)
+          from jsonb_array_elements(coalesce(p.attachments, '[]'::jsonb)) a
+          where a->>'path' is not null
+        ), '[]'::jsonb)
       ) order by p.start_date desc)
       from public.projects p
       left join public.project_types t on t.id = p.project_type_id
@@ -82,5 +105,22 @@ $$;
 
 revoke all on function public.client_portal(text) from public;
 grant execute on function public.client_portal(text) to anon, authenticated;
+
+-- Versão da função do portal (3 = com atas e documentos). Usada no diagnóstico do Banco de dados
+-- para avisar quando a função ficou antiga (ex.: migrações aplicadas fora de ordem).
+create or replace function public.airos_portal_version()
+returns int
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when pg_get_functiondef('public.client_portal(text)'::regprocedure) like '%''documents''%' then 3
+    when pg_get_functiondef('public.client_portal(text)'::regprocedure) like '%''minutes''%' then 2
+    else 1
+  end;
+$$;
+grant execute on function public.airos_portal_version() to anon, authenticated;
 
 notify pgrst, 'reload schema';

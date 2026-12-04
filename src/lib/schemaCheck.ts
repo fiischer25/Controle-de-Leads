@@ -40,7 +40,17 @@ const REQUIRED: Array<{ file: string; label: string; probe: (b: SupabaseBackend)
   { file: '20261020000000_pricings.sql', label: 'Precificação de projetos', probe: (b) => b.probe('pricings', 'id,data,total') },
   { file: '20261021000000_billing_reminders.sql', label: 'Lembretes de cobrança', probe: (b) => b.probe('billing_reminder_log', 'id,entry_id,kind') },
   { file: '20261022000000_member_cost_precision.sql', label: 'Custo da equipe por mês (sem arredondar)', probe: (b) => b.probeRpc('airos_member_cost_precision', {}) },
-  { file: '20261029000000_portal_documents.sql', label: 'Documentos do projeto no portal do cliente', probe: (b) => b.probeRpc('portal_file_allowed', { p_name: '' }) },
+  {
+    file: '20261029000000_portal_documents.sql',
+    label: 'Documentos do projeto no portal do cliente',
+    probe: async (b) => {
+      const missing = await b.probeRpc('portal_file_allowed', { p_name: '' });
+      if (missing) return missing;
+      // A função do portal pode ter ficado antiga se as migrações foram aplicadas fora de ordem
+      const v = await b.rpc('airos_portal_version', {}).catch(() => null);
+      return Number(v) >= 3 ? null : 'A função do portal está desatualizada (sem os documentos). Aplique esta atualização de novo.';
+    },
+  },
   { file: '20261028000000_project_meeting_minutes.sql', label: 'Atas de reunião (no projeto e no portal do cliente)', probe: (b) => b.probe('projects', 'meeting_minutes') },
   { file: '20261027000000_client_portal.sql', label: 'Portal do cliente (link para o cliente e pasta do OneDrive)', probe: (b) => b.probeRpc('client_portal', { p_token: '' }) },
   { file: '20261026000000_finance_payroll.sql', label: 'Folha de pagamento (mês de referência e pessoa)', probe: (b) => b.probe('finance_entries', 'reference_month,member_id') },
@@ -109,7 +119,8 @@ export async function checkSchema(db: Db): Promise<SchemaItem[]> {
       return { file: c.file, label: c.label, status: error ? 'missing' : 'ok', detail: error ?? undefined } satisfies SchemaItem;
     }),
   );
-  return [...required, ...optionalChecks(db)];
+  // Em ordem cronológica: é a ordem em que as atualizações devem ser aplicadas
+  return [...required.sort((a, b) => a.file.localeCompare(b.file)), ...optionalChecks(db)];
 }
 
 /** Conteúdo de cada arquivo de migração (carregado só quando pedido). */

@@ -18,6 +18,8 @@ alter table public.clients add column if not exists portal_finance boolean not n
 alter table public.clients add column if not exists portal_viewed_at timestamptz;
 create unique index if not exists clients_portal_token_key on public.clients (portal_token) where portal_token is not null;
 
+-- A função client_portal é a mesma (completa) nas migrações 20261027, 20261028 e 20261029:
+-- aplicar qualquer uma delas, em qualquer ordem, deixa o portal com atas e documentos.
 create or replace function public.client_portal(p_token text)
 returns jsonb
 language plpgsql
@@ -98,6 +100,23 @@ $$;
 
 revoke all on function public.client_portal(text) from public;
 grant execute on function public.client_portal(text) to anon, authenticated;
+
+-- Versão da função do portal (3 = com atas e documentos). Usada no diagnóstico do Banco de dados
+-- para avisar quando a função ficou antiga (ex.: migrações aplicadas fora de ordem).
+create or replace function public.airos_portal_version()
+returns int
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when pg_get_functiondef('public.client_portal(text)'::regprocedure) like '%''documents''%' then 3
+    when pg_get_functiondef('public.client_portal(text)'::regprocedure) like '%''minutes''%' then 2
+    else 1
+  end;
+$$;
+grant execute on function public.airos_portal_version() to anon, authenticated;
 
 -- O arquivo é um documento de um projeto (não cancelado) de cliente com o portal ativo?
 create or replace function public.portal_file_allowed(p_name text)
