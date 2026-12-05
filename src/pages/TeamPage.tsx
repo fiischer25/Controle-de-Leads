@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { KeyRound, Pencil, Plus, ShieldCheck, UserX, UserCheck } from 'lucide-react';
 import { useData } from '../context/DataContext';
@@ -14,6 +14,7 @@ import { useFinance } from '../components/finance/useFinance';
 import { ActionLink, Avatar, Button, Checkbox, ConfirmDialog, Field, IconButton, Input, Modal, PageHeader, SectionHeader, Select } from '../components/ui';
 import { TaskRow } from '../components/tasks/TaskRow';
 import { useOpenTask } from '../components/tasks/useOpenTask';
+import { MemberHours } from '../components/team/MemberHours';
 
 export default function TeamPage() {
   const { db, isAdmin, me, can } = useData();
@@ -29,6 +30,21 @@ export default function TeamPage() {
   const { updateUser } = useData();
   const toast = useToast();
   const selectedId = params.get('membro');
+  const detail = useRef<HTMLDivElement>(null);
+  // Escolher uma pessoa abre as horas dela (mantém o mês escolhido)
+  const pick = (id: string | null) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set('membro', id);
+    else {
+      next.delete('membro');
+      next.delete('mes');
+    }
+    setParams(next, { replace: true });
+  };
+  const picked = useRef(false);
+  useEffect(() => {
+    if (selectedId && picked.current) detail.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [selectedId]);
 
   const stats = useMemo(() => {
     const t = today();
@@ -103,8 +119,16 @@ export default function TeamPage() {
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSel}
-                onClick={() => setParams(isSel ? {} : { membro: p.id }, { replace: true })}
-                onKeyDown={(e) => e.key === 'Enter' && setParams(isSel ? {} : { membro: p.id }, { replace: true })}
+                title={isSel ? undefined : `Ver horas e tarefas de ${p.name.split(' ')[0]}`}
+                onClick={() => {
+                  picked.current = true;
+                  pick(isSel ? null : p.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  picked.current = true;
+                  pick(isSel ? null : p.id);
+                }}
                 className={cn(
                   'group grid cursor-pointer items-center gap-x-6 gap-y-1 border-b border-hairline py-3.5 transition-colors md:px-2',
                   cols,
@@ -191,7 +215,13 @@ export default function TeamPage() {
       </ul>
 
       {selected && (
-        <section aria-labelledby="tarefas-membro" className="panel mt-12">
+        <div ref={detail} className="mt-12 scroll-mt-6">
+          <MemberHours member={selected} />
+        </div>
+      )}
+
+      {selected && (
+        <section aria-labelledby="tarefas-membro" className="panel mt-6">
           <SectionHeader
             id="tarefas-membro"
             title={`Tarefas abertas de ${selected.name.split(' ')[0]}`}
