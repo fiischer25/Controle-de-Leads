@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { CalendarDays, Check, ChevronDown, HardHat, Hourglass, RotateCcw, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, HardHat, Hourglass, Pause, RotateCcw, type LucideIcon } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { PROJECT_STATUS_STYLE } from '../../lib/status';
@@ -8,13 +8,14 @@ import type { Project, ProjectStatus, Task } from '../../lib/types';
 import { cn, today } from '../../lib/utils';
 import { CLIENT_WAIT_STAGE, endWaits, openWait, sinceLabel, startWait, waitDays } from '../../lib/clientWait';
 import { Popover } from '../ui';
-import { CLIENT_MEETING_STAGE, CONSTRUCTION_STAGE, macroStage } from './rail';
+import { CLIENT_MEETING_STAGE, CONSTRUCTION_STAGE, macroStage, PAUSED_STAGE } from './rail';
 
 /** Etapas fixas do menu (além das etapas das tarefas), com ícone e cor próprios. */
 const SPECIAL: Array<{ label: string; Icon: LucideIcon; text: string }> = [
   { label: CLIENT_MEETING_STAGE, Icon: CalendarDays, text: 'text-info-fg' },
   { label: CLIENT_WAIT_STAGE, Icon: Hourglass, text: 'text-warning-fg' },
   { label: CONSTRUCTION_STAGE, Icon: HardHat, text: 'text-sand-700' },
+  { label: PAUSED_STAGE, Icon: Pause, text: 'text-stone-600' },
 ];
 const specialOf = (label: string) => SPECIAL.find((x) => x.label === label);
 /** Nome curto na lista (o completo fica no menu e no title). */
@@ -92,13 +93,17 @@ export function ProjectStagePicker({
       const analyzed = rail.phases.includes(stage.label) ? stage.label : (rail.phases[rail.current] ?? stage.autoLabel);
       patch.client_waits = startWait(project.client_waits, analyzed, today());
     } else if (value !== CLIENT_WAIT_STAGE && waiting) patch.client_waits = endWaits(project.client_waits, today());
-    // Obra na lista é também o status interno do projeto (e sair dela devolve ao automático)
+    // Obra e Em pausa na lista são também o status interno do projeto (e sair delas devolve ao automático)
     if (value === CONSTRUCTION_STAGE) Object.assign(patch, { status: 'obra', status_manual: true });
-    else if (project.status === 'obra') Object.assign(patch, { status: autoProjectStatus(tasks), status_manual: false });
+    else if (value === PAUSED_STAGE) Object.assign(patch, { status: 'pausado', status_manual: true });
+    else if (project.status === 'obra' || project.status === 'pausado') Object.assign(patch, { status: autoProjectStatus(tasks), status_manual: false });
     if ((project.macro_stage ?? null) === value && (patch.status ?? project.status) === project.status && !patch.client_waits) return;
     updateProject(project.id, patch).catch(toast.error);
   };
   const special = specialOf(stage.label);
+  // Voltar ao automático tira Obra e Em pausa: a etapa passa a ser a das tarefas
+  const backToTasks =
+    project.status === 'obra' || project.status === 'pausado' ? macroStage({ status: 'em_andamento', macro_stage: null }, rail, fallback).autoLabel : stage.autoLabel;
   const options = rail.phases.filter((ph) => !specialOf(ph));
   // Etapa escolhida que não está mais nas tarefas: continua no menu
   if (!stage.auto && !special && !options.includes(stage.label)) options.push(stage.label);
@@ -165,7 +170,7 @@ export function ProjectStagePicker({
               }}
             >
               Automático (pelas tarefas)
-              <span className="block truncate text-[12px] text-faint">{stage.autoLabel}</span>
+              <span className="block truncate text-[12px] text-faint">{backToTasks}</span>
             </Option>
           </div>
         )}

@@ -32,6 +32,9 @@ export const CLIENT_MEETING_STAGE = 'Reunião com cliente';
 /** Etapa macro de acompanhamento da obra. */
 export const CONSTRUCTION_STAGE = 'Obra';
 
+/** Projeto parado (status interno "pausado"). */
+export const PAUSED_STAGE = 'Em pausa';
+
 /**
  * Etapa macro da lista de projetos: a escolhida à mão ou, no automático, a etapa atual pelas
  * tarefas (ou "Finalizado", "Etapas concluídas", "Sem tarefas").
@@ -47,7 +50,9 @@ export function macroStage(
       ? 'Finalizado'
       : project.status === 'obra'
         ? CONSTRUCTION_STAGE
-        : current >= 0 && current < phases.length
+        : project.status === 'pausado'
+          ? PAUSED_STAGE
+          : current >= 0 && current < phases.length
         ? phases[current]
         : current >= phases.length && phases.length
           ? 'Etapas concluídas'
@@ -62,3 +67,10 @@ export const isObraStage = (
   rail: { phases: string[]; current: number },
   fallback = '',
 ) => macroStage(project, rail, fallback).label === CONSTRUCTION_STAGE;
+
+/** O projeto está em pausa na lista (escolhido na lista ou pelo status interno)? */
+export const isPausedStage = (
+  project: { status: string; macro_stage?: string | null },
+  rail: { phases: string[]; current: number },
+  fallback = '',
+) => macroStage(project, rail, fallback).label === PAUSED_STAGE;
