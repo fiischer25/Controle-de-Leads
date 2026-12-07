@@ -293,3 +293,16 @@ export function monthsWithEntries(entries: Array<{ due_date: string; paid_at: st
   }
   return out;
 }
+
+/**
+ * Descrição do lançamento para mostrar: as parcelas do contrato eram gravadas como
+ * "Honorários CASA J.D. · Entrada"; mostra só "CASA J.D. · Entrada". Despesas e descrições como
+ * "Honorários de consultoria" ficam como estão.
+ */
+export function entryTitle(e: { kind?: string; description: string }): string {
+  const d = e.description.trim();
+  if (e.kind && e.kind !== 'receita') return d;
+  const m = d.match(/^honor[aá]rios\s+(.+)$/i);
+  if (!m || /^(de|do|da|dos|das|e)\s/i.test(m[1])) return d;
+  return m[1].trim();
+}

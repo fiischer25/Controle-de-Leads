@@ -370,8 +370,9 @@ export default async function ({ browser }) {
       // Parcela de 40 dias atrás: aparece no filtro de vencidos (todos os meses)
       await page.getByRole('combobox', { name: 'Situação' }).click();
       await page.getByRole('option', { name: /Vencidos/ }).click();
-      await page.getByText('Honorários teste · parcela antiga').first().waitFor();
-      await page.locator('li', { hasText: 'Honorários teste · parcela antiga' }).getByRole('button', { name: 'Receber' }).click();
+      // Na tela, sem "Honorários" na frente
+      await page.getByText('teste · parcela antiga', { exact: true }).first().waitFor();
+      await page.locator('li', { hasText: 'teste · parcela antiga' }).getByRole('button', { name: 'Receber' }).click();
       await page.waitForTimeout(300);
       eq((await ls(page, 'finance_entries')).find((e) => e.id === 'e2e-receber').paid_at, due, 'data do recebimento');
     },
@@ -404,7 +405,7 @@ export default async function ({ browser }) {
       await d.getByText('Ainda como "a receber"').waitFor();
       await d.getByText('Recebidas com a data de hoje').waitFor();
       // A Parcela 2 ainda não foi paga: desmarca
-      await d.getByLabel('Acertar Honorários CASA NOVA · Parcela 2').click();
+      await d.getByLabel('Acertar CASA NOVA · Parcela 2').click();
       await d.getByRole('button', { name: 'Acertar 2 parcelas' }).click();
       await d.waitFor({ state: 'detached' });
       const rows = await ls(page, 'finance_entries');

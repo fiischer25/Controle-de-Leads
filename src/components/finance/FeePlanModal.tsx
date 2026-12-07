@@ -46,7 +46,7 @@ export function FeePlanModal({ project, onClose }: { project: Project; onClose: 
       const entries: FinanceEntry[] = rows.map((r, i) => ({
         id: uid(),
         kind: 'receita',
-        description: `Honorários ${project.name} · ${r.label.trim() || `Parcela ${i + 1}`}`,
+        description: `${project.name} · ${r.label.trim() || `Parcela ${i + 1}`}`,
         amount: amounts[i],
         due_date: r.due_date,
         // Projeto já em andamento: parcela com data passada entra recebida na data dela

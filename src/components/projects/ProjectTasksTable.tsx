@@ -11,6 +11,7 @@ import { daysLabel as waitDaysLabel, sinceLabel, waitsByPhase, type PhaseWait } 
 import { Badge, Button, ConfirmDialog, IconButton, Input, MenuItem, Popover } from '../ui';
 import { AssigneePicker } from '../tasks/AssigneePicker';
 import { commonAssignee } from '../tasks/taskBuckets';
+import { DeletePhaseDialog, PhaseMenu, useCanDeletePhase } from './DeletePhase';
 
 const phaseColor = (i: number) => SWATCHES[i % SWATCHES.length];
 /** Tarefas que a troca de responsável da etapa alcança: as abertas (ou todas, se já concluídas). */
@@ -59,6 +60,8 @@ export function ProjectTasksTable({
   const waits = useMemo(() => waitsByPhase(project.client_waits, t), [project.client_waits, t]);
   const [adding, setAdding] = useState<{ phase: string; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
+  const [deletingPhase, setDeletingPhase] = useState<string | null>(null);
+  const canDeletePhase = useCanDeletePhase();
 
   const minutesByTask = useMemo(() => {
     const ids = new Set(tasks.map((x) => x.id));
@@ -178,7 +181,7 @@ export function ProjectTasksTable({
                 )}
               </span>
               <span />
-              <span />
+              <span className="flex justify-end">{canDeletePhase(all) && <PhaseMenu phase={phase} onDelete={() => setDeletingPhase(phase)} />}</span>
             </div>
             {waits[phase] && (
               <div className="bg-stone-50/60 px-3 pb-2.5 pl-[52px]">
@@ -344,6 +347,14 @@ export function ProjectTasksTable({
         );
       })}
 
+      {deletingPhase && (
+        <DeletePhaseDialog
+          project={project}
+          phase={deletingPhase}
+          tasks={tasks.filter((x) => (x.phase || 'Geral') === deletingPhase)}
+          onClose={() => setDeletingPhase(null)}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title="Excluir tarefa?"

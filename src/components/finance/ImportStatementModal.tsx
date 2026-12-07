@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { entryTitle } from '../../lib/finance';
 import { FileUp } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
@@ -293,7 +294,7 @@ export function ImportStatementModal({ defaultAccount, onClose }: { defaultAccou
                       <span className="flex flex-wrap items-center gap-x-2 text-[12.5px]">
                         <Badge tone="success">Baixa</Badge>
                         <span className="min-w-0 truncate text-muted">
-                          {r.match!.description} · venc. {formatDateShort(r.match!.due_date)}
+                          {entryTitle(r.match!)} · venc. {formatDateShort(r.match!.due_date)}
                         </span>
                         <button type="button" className="text-faint underline-offset-2 hover:text-ink hover:underline" onClick={() => set(r.txn.ref, { useMatch: false })}>
                           lançar como novo
@@ -319,7 +320,7 @@ export function ImportStatementModal({ defaultAccount, onClose }: { defaultAccou
                         </Select>
                         {r.match && (
                           <button type="button" className="text-[12.5px] text-faint underline-offset-2 hover:text-ink hover:underline" onClick={() => set(r.txn.ref, { useMatch: true })}>
-                            dar baixa em “{r.match.description}”
+                            dar baixa em “{entryTitle(r.match)}”
                           </button>
                         )}
                       </span>

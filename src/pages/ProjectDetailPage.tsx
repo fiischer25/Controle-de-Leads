@@ -8,6 +8,7 @@ import { ProjectTasksTable } from '../components/projects/ProjectTasksTable';
 import { ClientEditModal } from '../components/clients/ClientEditModal';
 import { ClientFilesSection } from '../components/projects/ClientFilesSection';
 import { ProjectMinutes } from '../components/projects/ProjectMinutes';
+import { DeletePhaseDialog, PhaseMenu, useCanDeletePhase } from '../components/projects/DeletePhase';
 import { PortalOutdatedNotice } from '../components/clients/PortalOutdatedNotice';
 import { WonDealModal } from '../components/leads/WonDealModal';
 import { FilesSection } from '../components/files/FilesSection';
@@ -98,6 +99,8 @@ export default function ProjectDetailPage() {
   const [quick, setQuick] = useState<Record<string, string>>({});
   const [hideDone, setHideDone] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [deletingPhase, setDeletingPhase] = useState<string | null>(null);
+  const canDeletePhase = useCanDeletePhase();
   // Tela larga: tabela por etapas (como a referência); celular e tablet: lista
   const wide = useMediaQuery('(min-width: 1180px)');
 
@@ -389,6 +392,7 @@ export default function ProjectDetailPage() {
                           }}
                         />
                       )}
+                      {canDeletePhase(pt) && <PhaseMenu phase={p} onDelete={() => setDeletingPhase(p)} />}
                     </span>
                   </div>
                   <div className="divide-y divide-hairline-surface [&>div]:px-0 md:[&>div]:px-2">
@@ -421,6 +425,14 @@ export default function ProjectDetailPage() {
               );
             })}
             {phases.length > 0 && <ActionLink onClick={() => setNewTask({ phase: null })}>Nova tarefa em outra etapa</ActionLink>}
+            {deletingPhase && (
+              <DeletePhaseDialog
+                project={project}
+                phase={deletingPhase}
+                tasks={tasks.filter((t) => (t.phase || 'Geral') === deletingPhase)}
+                onClose={() => setDeletingPhase(null)}
+              />
+            )}
           </div>
         )}
 

@@ -101,7 +101,7 @@ export function ProjectFinanceTab({ project }: { project: Project }) {
                   project_id: project.id,
                   client_id: project.client_id,
                   category_id: editing.kind === 'receita' ? (honorarios?.id ?? null) : null,
-                  description: editing.kind === 'receita' ? `Honorários ${project.name}` : '',
+                  description: editing.kind === 'receita' ? project.name : '',
                 }
               : undefined
           }
