@@ -5,7 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { planSummary } from '../../lib/paymentPlan';
 import type { Client, FinanceEntry, Lead } from '../../lib/types';
 import { byPosition, cn, formatCurrency, formatDate, formatDateShort, formatMoney, today } from '../../lib/utils';
-import { settledDate } from '../../lib/finance';
+import { settledDate, entryTitle } from '../../lib/finance';
 import { ActionLink, IconButton, MetricRow, SectionHeader } from '../ui';
 import { ClientEditModal } from '../clients/ClientEditModal';
 import { EntryFormModal } from './EntryFormModal';
@@ -88,7 +88,7 @@ export function ClientFinanceSection({ client, lead, projectIds }: { client: Cli
               return (
                 <li key={e.id} className="flex items-center gap-3 border-t border-hairline py-3">
                   <button type="button" onClick={() => setEntryForm({ entry: e })} className="min-w-0 flex-1 text-left">
-                    <div className="truncate text-body text-ink hover:underline hover:decoration-stone-300 hover:underline-offset-4">{e.description}</div>
+                    <div className="truncate text-body text-ink hover:underline hover:decoration-stone-300 hover:underline-offset-4">{entryTitle(e)}</div>
                     <div className={cn('text-[12.5px]', e.paid_at ? 'text-success-fg' : late ? 'text-danger-fg' : 'text-faint')}>
                       {e.paid_at ? `Recebido em ${formatDate(e.paid_at)}` : late ? `Venceu em ${formatDate(e.due_date)}` : `Vence em ${formatDate(e.due_date)}`}
                     </div>
@@ -96,7 +96,7 @@ export function ClientFinanceSection({ client, lead, projectIds }: { client: Cli
                   <span className="text-body tabular text-ink">{formatMoney(e.amount)}</span>
                   {!e.paid_at && (
                     <IconButton
-                      label={`Marcar ${e.description} como recebido`}
+                      label={`Marcar ${entryTitle(e)} como recebido`}
                       size="xs"
                       onClick={() =>
                         fin
@@ -137,7 +137,7 @@ export function ClientFinanceSection({ client, lead, projectIds }: { client: Cli
             client_id: client.id,
             project_id: projectIds.length === 1 ? projectIds[0] : null,
             category_id: honorarios?.id ?? null,
-            description: `Honorários ${client.name}`,
+            description: client.name,
           }}
           onClose={() => setEntryForm(null)}
         />

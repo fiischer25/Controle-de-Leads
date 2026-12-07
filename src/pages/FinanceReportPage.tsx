@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import { useData } from '../context/DataContext';
-import { accountBalances, addMonthsKey, entryStatus, monthKey, monthTotals, sum } from '../lib/finance';
+import { accountBalances, addMonthsKey, entryStatus, monthKey, monthTotals, sum, entryTitle } from '../lib/finance';
 import type { FinanceEntry } from '../lib/types';
 import { addDays, cn, formatDate, formatMoney, MONTHS_FULL, today } from '../lib/utils';
 import { Button, Checkbox, FitText, IconButton } from '../components/ui';
@@ -224,7 +224,7 @@ export default function FinanceReportPage() {
               align={['left', 'left', 'left', 'left', 'right']}
               rows={r.entries.map((e) => [
                 formatDate(e.paid_at).slice(0, 5),
-                e.description + (e.installments ? ` (${e.installment}/${e.installments})` : ''),
+                entryTitle(e) + (e.installments ? ` (${e.installment}/${e.installments})` : ''),
                 e.kind === 'transferencia' ? 'Transferência' : (fin.categoryMap[e.category_id ?? '']?.name ?? '—'),
                 e.kind === 'transferencia'
                   ? `${fin.accountMap[e.account_id ?? '']?.name ?? '—'} → ${fin.accountMap[e.to_account_id ?? '']?.name ?? '—'}`
@@ -331,7 +331,7 @@ function OpenTable({ entries, today, partyOf, empty }: { entries: FinanceEntry[]
           {formatDate(e.due_date)}
           {entryStatus(e, today) === 'vencido' ? ' · vencido' : ''}
         </span>,
-        e.description + (e.installments ? ` (${e.installment}/${e.installments})` : ''),
+        entryTitle(e) + (e.installments ? ` (${e.installment}/${e.installments})` : ''),
         partyOf(e),
         formatMoney(e.amount),
       ])}

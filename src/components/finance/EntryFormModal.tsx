@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { FileText, Paperclip, Trash2, X } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
-import { addMonthsKey, monthKey, settledDate, splitEqual, type EntryDraft, type RepeatMode } from '../../lib/finance';
+import { addMonthsKey, monthKey, settledDate, splitEqual, type EntryDraft, type RepeatMode, entryTitle } from '../../lib/finance';
 import { SALARY_CATEGORY } from '../../lib/payroll';
 import type { FinanceEntry, FinanceKind } from '../../lib/types';
 import { formatMoney, MONTHS_FULL, today } from '../../lib/utils';
@@ -29,7 +29,7 @@ export function EntryFormModal({
   const activeAccounts = fin.accounts.filter((a) => a.active || a.id === entry?.account_id || a.id === entry?.to_account_id);
   const [v, setV] = useState<Omit<EntryDraft, 'created_by'>>(() => ({
     kind: entry?.kind ?? defaults?.kind ?? 'despesa',
-    description: entry?.description ?? defaults?.description ?? '',
+    description: entry ? entryTitle(entry) : (defaults?.description ?? ''),
     amount: entry?.amount ?? defaults?.amount ?? 0,
     due_date: entry?.due_date ?? defaults?.due_date ?? today(),
     paid_at: entry ? entry.paid_at : (defaults?.paid_at ?? null),
@@ -194,7 +194,7 @@ export function EntryFormModal({
           <Input
             value={v.description}
             onChange={(e) => set('description', e.target.value)}
-            placeholder={v.kind === 'receita' ? 'Ex.: Honorários CASA J.D. · 1ª parcela' : v.kind === 'despesa' ? 'Ex.: Aluguel da sala' : 'Ex.: Reforço do caixa'}
+            placeholder={v.kind === 'receita' ? 'Ex.: CASA J.D. · 1ª parcela' : v.kind === 'despesa' ? 'Ex.: Aluguel da sala' : 'Ex.: Reforço do caixa'}
             autoFocus={!entry}
           />
         </Field>
@@ -435,7 +435,7 @@ export function EntryFormModal({
           message={
             <div className="space-y-3">
               <p>
-                {entry.description} · {formatMoney(entry.amount)}
+                {entryTitle(entry)} · {formatMoney(entry.amount)}
               </p>
               {entry.series_id && nextCount > 1 && (
                 <Checkbox checked={deleteNext} onChange={setDeleteNext} label={`Excluir também as próximas parcelas em aberto (${nextCount - 1})`} />

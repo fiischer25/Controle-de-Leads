@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CalendarCheck } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
-import { pastReceipts, type PastReceipt } from '../../lib/finance';
+import { pastReceipts, type PastReceipt, entryTitle } from '../../lib/finance';
 import { formatDate, formatMoney, MONTHS_FULL } from '../../lib/utils';
 import { Button, Checkbox, Modal } from '../ui';
 import { useFinance } from './useFinance';
@@ -86,10 +86,10 @@ export function FixReceiptDates({ projectId }: { projectId?: string } = {}) {
                       return n;
                     })
                   }
-                  label={<span className="sr-only">Acertar {e.description}</span>}
+                  label={<span className="sr-only">Acertar {entryTitle(e)}</span>}
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13.5px] text-ink">{e.description}</div>
+                  <div className="text-[13.5px] text-ink">{entryTitle(e)}</div>
                   <div className="text-[12.5px] text-muted">
                     {project ? `${project.name} · ` : ''}
                     {kind === 'data' ? (

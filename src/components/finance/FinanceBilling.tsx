@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { entryTitle } from '../../lib/finance';
 import { MessageCircle, PauseCircle, PlayCircle, Send } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -79,11 +80,11 @@ export function FinanceBilling() {
   const log = [...db.billing_reminder_log].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 30);
 
   const message = (e: FinanceEntry) =>
-    billingMessage({ clientName: who(e).name, amount: e.amount, description: e.description, due: e.due_date, today: t, paymentInfo: v.billing_payment_info ?? '', officeName: settings.office_name });
+    billingMessage({ clientName: who(e).name, amount: e.amount, description: entryTitle(e), due: e.due_date, today: t, paymentInfo: v.billing_payment_info ?? '', officeName: settings.office_name });
   const sample = upcoming[0]?.entry ?? overdue[0] ?? null;
   const preview = sample
     ? message(sample)
-    : billingMessage({ clientName: 'Juliana', amount: 1500, description: 'Honorários CASA J.D. · 2ª parcela', due: t, today: t, paymentInfo: v.billing_payment_info ?? '', officeName: settings.office_name });
+    : billingMessage({ clientName: 'Juliana', amount: 1500, description: 'CASA J.D. · 2ª parcela', due: t, today: t, paymentInfo: v.billing_payment_info ?? '', officeName: settings.office_name });
 
   const save = async () => {
     setSaving(true);
@@ -227,7 +228,7 @@ export function FinanceBilling() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13.5px] text-ink">{w.name}</div>
                       <div className="truncate text-[12px] text-faint">
-                        {e.description} · <span className="text-danger-fg">{duePhrase(e.due_date, t)}</span>
+                        {entryTitle(e)} · <span className="text-danger-fg">{duePhrase(e.due_date, t)}</span>
                       </div>
                     </div>
                     <span className="shrink-0 text-[13.5px] font-medium tabular text-ink">{formatMoney(e.amount)}</span>
@@ -258,7 +259,7 @@ export function FinanceBilling() {
               <CopyField label="Nome do modelo" value={BILLING_TEMPLATE_NAME} />
               <CopyField label="Corpo" value={BILLING_TEMPLATE_BODY} />
               <p>
-                Exemplos: {'{{1}}'} = Juliana; {'{{2}}'} = R$ 1.500,00; {'{{3}}'} = Honorários CASA J.D. · 2ª parcela; {'{{4}}'} = vence em 15/10;{' '}
+                Exemplos: {'{{1}}'} = Juliana; {'{{2}}'} = R$ 1.500,00; {'{{3}}'} = CASA J.D. · 2ª parcela; {'{{4}}'} = vence em 15/10;{' '}
                 {'{{5}}'} = PIX (CNPJ) 12.345.678/0001-90; {'{{6}}'} = {settings.office_name || 'Airos Arquitetura'}.
               </p>
             </Step>

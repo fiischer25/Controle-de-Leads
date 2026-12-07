@@ -143,6 +143,8 @@ interface DataApi {
   /** Troca o responsável de várias tarefas (ex.: uma etapa inteira) com um só aviso para a pessoa. */
   assignTasks(ids: string[], assigneeId: string | null, what: string): Promise<number>;
   deleteTask(id: string): Promise<void>;
+  /** Exclui várias tarefas de uma vez (ex.: uma etapa inteira), com comentários, horas e arquivos. */
+  deleteTasks(ids: string[]): Promise<void>;
   addComment(taskId: string, body: string): Promise<void>;
   startTimer(taskId: string): Promise<void>;
   stopTimer(): Promise<void>;
@@ -539,7 +541,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       const rows: FinanceEntry[] = plan.rows.map((r, i) => ({
         id: uid(),
         kind: 'receita',
-        description: `Honorários ${lead.name} · ${r.label.trim() || `Parcela ${i + 1}`}`,
+        description: `${lead.name} · ${r.label.trim() || `Parcela ${i + 1}`}`,
         amount: amounts[i],
         due_date: r.due_date,
         paid_at: paidBefore && r.due_date < paidBefore ? r.due_date : null,
@@ -858,6 +860,19 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     [removeRows],
   );
 
+  const deleteTasks = useCallback(
+    async (ids: string[]) => {
+      if (!ids.length) return;
+      const set = new Set(ids);
+      await removeRows('time_entries', dbRef.current.time_entries.filter((e) => set.has(e.task_id)).map((e) => e.id));
+      await removeRows('task_comments', dbRef.current.task_comments.filter((c) => set.has(c.task_id)).map((c) => c.id));
+      const files = dbRef.current.tasks.filter((t) => set.has(t.id)).flatMap((t) => (t.attachments ?? []).map((a) => a.path));
+      await removeRows('tasks', ids);
+      if (files.length) await removeTeamFiles(files);
+    },
+    [removeRows],
+  );
+
   const addComment = useCallback(
     async (taskId: string, body: string) => {
       await insertRows('task_comments', [{ id: uid(), task_id: taskId, user_id: userId, body, created_at: nowIso() }]);
@@ -1005,7 +1020,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     createLead, ensureClientLead, updateLead, moveLead, deleteLead, addInteraction, convertLead, closeDeal,
     createClient: (input) => createClient(input), updateClient, deleteClient,
     createProject, updateProject, deleteProject, applyTemplates, saveProjectAsTemplate,
-    createTask, updateTask, assignTasks, deleteTask, addComment, startTimer, stopTimer, addTimeEntry, deleteTimeEntry, runningEntry,
+    createTask, updateTask, assignTasks, deleteTask, deleteTasks, addComment, startTimer, stopTimer, addTimeEntry, deleteTimeEntry, runningEntry,
     createEvent, updateEvent, deleteEvent,
     markNotificationsRead, createUser, updateUser, can,
   };

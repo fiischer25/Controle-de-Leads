@@ -3,7 +3,7 @@ import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import type { FinanceEntry } from '../../lib/types';
 import { cn, formatMoney, formatDateShort, today } from '../../lib/utils';
-import { monthKey, settledDate } from '../../lib/finance';
+import { monthKey, settledDate, entryTitle } from '../../lib/finance';
 import { Badge } from '../ui';
 import { STATUS_STYLE, useFinance } from './useFinance';
 
@@ -76,7 +76,7 @@ export function EntryList({
               <span className="min-w-0 py-3">
                 <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] text-ink">
                   {transfer && <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-faint" />}
-                  <span className="truncate group-hover:underline group-hover:decoration-stone-300 group-hover:underline-offset-4">{e.description}</span>
+                  <span className="truncate group-hover:underline group-hover:decoration-stone-300 group-hover:underline-offset-4">{entryTitle(e)}</span>
                   {(e.attachments?.length ?? 0) > 0 && (
                     <Paperclip className="h-3.5 w-3.5 shrink-0 text-faint" aria-label={`${e.attachments!.length} anexo(s)`} />
                   )}

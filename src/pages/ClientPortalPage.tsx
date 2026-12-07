@@ -4,6 +4,7 @@
 // deixar, as parcelas e pagamentos.
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { entryTitle } from '../lib/finance';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check, Download, ExternalLink, FileText, FolderOpen, Hourglass, Image as ImageIcon, Lock } from 'lucide-react';
 import { backend } from '../lib/backend';
@@ -714,7 +715,7 @@ function FinanceCard({ finance: f }: { finance: PortalFinance }) {
         {f.items.map((x) => (
           <li key={x.id} className="flex items-center gap-3 border-t border-hairline py-3 text-[13.5px]" data-portal-installment={x.state}>
             <div className="min-w-0 flex-1">
-              <div className="line-clamp-2 break-words text-ink">{x.description}</div>
+              <div className="line-clamp-2 break-words text-ink">{entryTitle(x)}</div>
               <div className="text-[12.5px] tabular text-faint">
                 {x.state === 'pago' && x.paid_at ? `Pago em ${formatDate(x.paid_at.slice(0, 10))}` : `Vencimento ${formatDate(x.due_date)}`}
               </div>

@@ -265,7 +265,7 @@ export async function buildDemoData(
     plan.forEach((row, i) => {
       const paid = i < paidCount && !(f.name === 'APTO B.F.' && i === 1) && row.due_date <= t;
       finEntries.push({
-        ...draft({ kind: 'receita', description: `Honorários ${f.name} · ${row.label}`, amount: amounts[i], due_date: row.due_date,
+        ...draft({ kind: 'receita', description: `${f.name} · ${row.label}`, amount: amounts[i], due_date: row.due_date,
           paid_at: paid ? row.due_date : null, category_id: cat('Honorários de projeto'), client_id: f.clientId, project_id: f.projectId }),
         id: uid(), series_id: null, installment: i + 1, installments: plan.length, created_at: now, updated_at: now,
       });

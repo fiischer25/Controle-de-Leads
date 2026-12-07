@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { entryTitle } from '../../lib/finance';
 import { Link } from 'react-router-dom';
 import { useData } from '../../context/DataContext';
 import type { FinanceEntry } from '../../lib/types';
@@ -107,7 +108,7 @@ function DueList({ entries, limit, onOpen }: { entries: FinanceEntry[]; limit: n
             >
               <span className={cn('text-[12.5px] tabular', late ? 'text-danger-fg' : 'text-muted')}>{formatDateShort(e.due_date)}</span>
               <span className="min-w-0">
-                <span className="block truncate text-[13.5px] text-ink">{e.description}</span>
+                <span className="block truncate text-[13.5px] text-ink">{entryTitle(e)}</span>
                 <span className="flex min-w-0 gap-1 text-[12.5px] text-faint">
                   <span className="truncate">{late ? 'vencido' : receita ? 'a receber' : 'a pagar'}{who && ` · ${who}`}</span>
                   {e.installments ? <span className="shrink-0 tabular">· {e.installment}/{e.installments}</span> : null}

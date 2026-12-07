@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeftRight, Download, FileText, Plus, Upload } from 'lucide-react';
 import { useData } from '../context/DataContext';
-import { entryDate, monthKey, monthLabel, monthsWithEntries, sum } from '../lib/finance';
+import { entryDate, monthKey, monthLabel, monthsWithEntries, sum, entryTitle } from '../lib/finance';
 import type { FinanceEntry, FinanceKind } from '../lib/types';
 import { cn, downloadFile, formatCurrency, formatDate, formatMoney, matches, MONTHS_FULL, toCsv, today } from '../lib/utils';
 import { ActionLink, BarRow, Button, FilterPick, PageHeader, SearchField, SectionHeader, Tabs, Toolbar } from '../components/ui';
@@ -308,7 +308,7 @@ function Entries({ onOpen, onImport }: { onOpen: (e: FinanceEntry) => void; onIm
       toCsv(
         rows.map((e) => ({
           Tipo: e.kind === 'receita' ? 'Receita' : e.kind === 'despesa' ? 'Despesa' : 'Transferência',
-          Descrição: e.description,
+          Descrição: entryTitle(e),
           Vencimento: formatDate(e.due_date),
           Pagamento: e.paid_at ? formatDate(e.paid_at) : '',
           Situação: fin.status(e),
