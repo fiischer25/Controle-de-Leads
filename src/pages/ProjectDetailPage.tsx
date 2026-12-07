@@ -18,7 +18,7 @@ import { useToast } from '../context/ToastContext';
 import { PROJECT_STATUS, PROJECT_STATUS_ORDER } from '../lib/constants';
 import { autoProjectStatus, orderedPhases, totalMinutes } from '../lib/domain';
 import type { Project, ProjectStatus, Task } from '../lib/types';
-import { CONSTRUCTION_STAGE } from '../components/projects/rail';
+import { CONSTRUCTION_STAGE, PAUSED_STAGE } from '../components/projects/rail';
 import { CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endWaits, openWait, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
 import {
   byPosition,
@@ -136,7 +136,9 @@ export default function ProjectDetailPage() {
       patch.macro_stage = CONSTRUCTION_STAGE;
       // Foi para obra: o cliente já retornou
       if (waiting) patch.client_waits = endWaits(project.client_waits, today());
-    } else if (project.macro_stage === CONSTRUCTION_STAGE) patch.macro_stage = null;
+    } else if (status === 'pausado') patch.macro_stage = PAUSED_STAGE;
+    // Saiu de Obra ou de Em pausa: a lista volta à etapa automática
+    else if (project.macro_stage === CONSTRUCTION_STAGE || project.macro_stage === PAUSED_STAGE) patch.macro_stage = null;
     return updateProject(project.id, patch).catch(toast.error);
   };
 

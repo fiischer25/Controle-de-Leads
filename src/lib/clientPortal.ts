@@ -163,7 +163,7 @@ const STATUS_LABEL: Record<ProjectStatus, string> = {
   nao_iniciado: 'Vai começar',
   em_andamento: 'Em andamento',
   obra: 'Em obra',
-  pausado: 'Pausado',
+  pausado: 'Em pausa',
   concluido: 'Finalizado',
   cancelado: 'Cancelado',
 };
@@ -216,6 +216,7 @@ export function portalPhases(tasks: PortalTaskRow[], status: ProjectStatus): Por
 function stageLabel(p: PortalProjectRow, phases: PortalPhase[]): string {
   if (p.status === 'concluido') return 'Projeto finalizado';
   if (p.status === 'obra') return 'Obra';
+  if (p.status === 'pausado') return 'Em pausa';
   const manual = p.macro_stage?.trim();
   const current = phases.find((x) => x.state === 'current');
   // Aguardando retorno: o aviso já diz; a etapa atual continua sendo a etapa em análise

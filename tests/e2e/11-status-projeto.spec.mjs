@@ -91,7 +91,7 @@ export default async function ({ browser }) {
       // Depois muda para uma etapa (LD - Levantamento de Dados, a primeira do modelo)
       await picker().click();
       const phases = await menu.getByRole('menuitemradio').allInnerTexts();
-      const stagesOnly = phases.filter((t) => !['Reunião com cliente', 'Aguardando retorno cliente', 'Obra'].includes(t) && !/^Automático/.test(t));
+      const stagesOnly = phases.filter((t) => !['Reunião com cliente', 'Aguardando retorno cliente', 'Obra', 'Em pausa'].includes(t) && !/^Automático/.test(t));
       const ld = stagesOnly.find((t) => /^LD - /.test(t)) ?? stagesOnly[0];
       await menu.getByRole('menuitemradio', { name: ld, exact: true }).click();
       await page.waitForTimeout(200);
@@ -257,6 +257,42 @@ export default async function ({ browser }) {
       await pickStatus('Automático (pelas tarefas)');
       eq([(await project()).status, (await project()).status_manual], ['nao_iniciado', false], 'de volta ao automático');
       eq((await project()).macro_stage ?? null, null, 'etapa Obra continuou na lista');
+    },
+    page,
+  );
+
+  await s.step(
+    'Em pausa: na lista muda o status interno e pinta a linha de cinza; no projeto aparece na lista',
+    async () => {
+      await page.goto(BASE + '/projetos');
+      const row = page.locator(`[data-project-row="${pid}"]`);
+      const name = (await project()).name;
+      const picker = () => row.getByRole('button', { name: new RegExp(`^Etapa de ${name}: `) });
+      await picker().click();
+      const menu = page.getByRole('menu', { name: `Etapa de ${name}` });
+      await menu.getByRole('menuitemradio', { name: 'Em pausa', exact: true }).click();
+      await page.waitForTimeout(200);
+      eq([(await project()).macro_stage, (await project()).status, (await project()).status_manual], ['Em pausa', 'pausado', true], 'em pausa salvo');
+      eq(await picker().getAttribute('data-project-stage'), 'Em pausa', 'etapa na lista');
+      eq(await row.getAttribute('data-project-paused'), 'sim', 'linha em pausa');
+      ok(/bg-stone-100/.test(await row.getAttribute('class')), 'linha em pausa sem cinza');
+      await row.locator('[data-project-dot="pausado"]').waitFor();
+      // Volta ao automático: o status interno volta a seguir as tarefas
+      await picker().click();
+      await menu.getByRole('menuitemradio', { name: /^Automático/ }).click();
+      await page.waitForTimeout(200);
+      eq([(await project()).macro_stage ?? null, (await project()).status_manual], [null, false], 'saiu da pausa');
+      ok((await project()).status !== 'pausado', 'continuou pausado');
+      eq(await row.getAttribute('data-project-paused'), null, 'linha ainda em pausa');
+      // Dentro do projeto: status "Em pausa" aparece como etapa Em pausa na lista
+      await page.goto(`${BASE}/projetos/${pid}`);
+      await pickStatus('Em pausa');
+      eq([(await project()).status, (await project()).macro_stage], ['pausado', 'Em pausa'], 'em pausa no projeto');
+      await page.goto(BASE + '/projetos');
+      eq(await row.getAttribute('data-project-paused'), 'sim', 'linha em pausa pelo projeto');
+      await page.goto(`${BASE}/projetos/${pid}`);
+      await pickStatus('Automático (pelas tarefas)');
+      eq([(await project()).status_manual, (await project()).macro_stage ?? null], [false, null], 'de volta ao automático');
     },
     page,
   );

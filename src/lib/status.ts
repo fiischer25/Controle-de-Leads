@@ -92,7 +92,7 @@ export const PROJECT_STATUS_STYLE: Record<ProjectStatus, StatusStyle> = {
   em_andamento: { label: 'Em andamento', tone: 'info', badge: TONE_BADGE.info, dot: TONE_DOT.info, color: CSS_COLOR.info },
   // Obra: tom areia (marrom claro), o mesmo da linha do projeto na lista
   obra: { label: 'Obra', tone: 'brand', badge: 'bg-sand-100 text-sand-700', dot: 'bg-sand-500', color: CSS_COLOR.sand(500) },
-  pausado: { label: 'Pausado', tone: 'neutral', badge: TONE_BADGE.neutral, dot: 'bg-stone-400', icon: 'pause', color: CSS_COLOR.stone(500) },
+  pausado: { label: 'Em pausa', tone: 'neutral', badge: TONE_BADGE.neutral, dot: 'bg-stone-400', icon: 'pause', color: CSS_COLOR.stone(500) },
   concluido: { label: 'Finalizado', tone: 'success', badge: TONE_BADGE.success, dot: TONE_DOT.success, icon: 'check', color: CSS_COLOR.success },
   // Cancelado é um encerramento, não um alerta: neutro.
   cancelado: { label: 'Cancelado', tone: 'neutral', badge: 'bg-stone-100 text-stone-500', dot: 'bg-stone-300', color: CSS_COLOR.stone(300) },

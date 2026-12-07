@@ -6,7 +6,7 @@ import { cn, formatDateShort, formatMinutes, formatNumber } from '../../lib/util
 import { Avatar, AvatarStack } from '../ui';
 import { ProjectStagePicker } from './ProjectStage';
 import { alertWhen, projectDeadlineAlert, type ProjectFactsData } from './facts';
-import { isObraStage, projectRail } from './rail';
+import { isObraStage, isPausedStage, projectRail } from './rail';
 import { ProjectDeadline, StageRail } from './StageRail';
 import type { ProjectSummary } from './useProjectSummaries';
 
@@ -79,17 +79,30 @@ export function ProjectsTable({
               const late = !!delivery?.late || (task?.days ?? 0) < 0;
               // Em obra: a linha toda em marrom claro (tom da marca)
               const obra = isObraStage(p, { phases, current }, s.phase);
+              // Em pausa: a linha toda em cinza
+              const paused = !obra && isPausedStage(p, { phases, current }, s.phase);
               return (
                 <tr
                   key={p.id}
                   onClick={() => navigate(`/projetos/${p.id}`)}
-                  className={cn('group cursor-pointer', obra ? 'bg-sand-100 hover:bg-sand-200' : 'hover:bg-canvas')}
+                  className={cn('group cursor-pointer', obra ? 'bg-sand-100 hover:bg-sand-200' : paused ? 'bg-stone-100 hover:bg-stone-200' : 'hover:bg-canvas')}
                   data-project-row={p.id}
                   data-project-obra={obra ? 'sim' : undefined}
+                  data-project-paused={paused ? 'sim' : undefined}
                 >
-                  <td className={cn(TD, STICKY, 'z-[1]', obra ? 'bg-sand-100 group-hover:bg-sand-200' : 'bg-surface group-hover:bg-canvas')}>
-                    {(delivery || task || obra) && (
-                      <span className={cn('absolute inset-y-0 left-0 w-[3px]', late ? 'bg-danger-solid' : delivery || task ? 'bg-warning-solid' : 'bg-sand-400')} aria-hidden />
+                  <td
+                    className={cn(
+                      TD,
+                      STICKY,
+                      'z-[1]',
+                      obra ? 'bg-sand-100 group-hover:bg-sand-200' : paused ? 'bg-stone-100 group-hover:bg-stone-200' : 'bg-surface group-hover:bg-canvas',
+                    )}
+                  >
+                    {(delivery || task || obra || paused) && (
+                      <span
+                        className={cn('absolute inset-y-0 left-0 w-[3px]', late ? 'bg-danger-solid' : delivery || task ? 'bg-warning-solid' : paused ? 'bg-stone-400' : 'bg-sand-400')}
+                        aria-hidden
+                      />
                     )}
                     <Link to={`/projetos/${p.id}`} onClick={(e) => e.stopPropagation()} className="block min-w-0 font-display text-[14px] font-semibold text-ink hover:underline" data-project-name>
                       <span className="block truncate">{p.name}</span>
