@@ -207,6 +207,25 @@ export default async function ({ browser }) {
       eq(await notice.getAttribute('data-portal-waiting'), '6', 'dias com o cliente');
       ok((await notice.innerText()).includes('Aguardando seu retorno'), 'aviso');
       eq(await page.locator('[data-portal-stage]').innerText(), 'Estudo preliminar', 'etapa atual = etapa em análise');
+      // Tempo com o cliente por etapa: um período já fechado, o atual e uma pausa (que o cliente não vê)
+      const phases = [...new Set((await ls(page, 'tasks')).filter((t) => t.project_id === project.id).sort((a, b) => a.position - b.position).map((t) => t.phase || 'Geral'))];
+      const day = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString('sv-SE');
+      await patchTable(
+        page,
+        'projects',
+        'rows.forEach((p) => { if (p.id === arg.id) p.client_waits = [{ phase: arg.first, started_at: arg.a, ended_at: arg.b }, { phase: arg.first, started_at: arg.c, ended_at: arg.d, kind: "pause" }, ...p.client_waits]; });',
+        { id: project.id, first: phases[0], a: day(-60), b: day(-30), c: day(-29), d: day(-20) },
+      );
+      await page.goto(s.ctx.url);
+      const card = page.locator('[data-portal-analysis]');
+      await card.waitFor();
+      eq(await card.getAttribute('data-portal-analysis'), '36', 'total com o cliente (30 + 6, sem a pausa)');
+      ok((await card.innerText()).includes(phases[0]), 'etapa no quadro');
+      const row = page.locator(`[data-portal-phase="${phases[0]}"] [data-phase-analysis]`);
+      eq(await row.getAttribute('data-phase-analysis'), '30', 'dias na etapa');
+      ok((await row.innerText()).includes('Ficou com você para análise por 30 dias'), 'texto da etapa');
+      await page.getByRole('tab', { name: 'Cronograma' }).click();
+      ok((await page.locator(`[data-schedule-row="${phases[0]}"]`).innerText()).includes('com você 30 dias'), 'cronograma');
     },
     page,
   );

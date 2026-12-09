@@ -47,3 +47,48 @@ test('textos de dias', () => {
   assert.equal(w.daysLabel(1), '1 dia');
   assert.equal(w.daysLabel(15), '15 dias');
 });
+
+test('pausa: abre ao entrar em pausado, fecha ao sair, sem misturar com o tempo do cliente', () => {
+  let waits = w.startWait([], 'EP', '2026-10-01');
+  waits = w.endWaits(waits, '2026-10-31'); // 30 dias com o cliente no EP
+  // Entrou em pausa no AP
+  waits = w.pauseTransition(waits, 'pausado', 'AP', '2026-11-05');
+  assert.deepEqual(waits.at(-1), { phase: 'AP', started_at: '2026-11-05', ended_at: null, kind: 'pause' });
+  assert.equal(w.pauseTransition(waits, 'pausado', 'AP', '2026-11-06'), null, 'já em pausa');
+  assert.equal(w.openWait(waits), null, 'pausa não é espera do cliente');
+  assert.equal(w.openWait(waits, 'pause').phase, 'AP');
+  // Cliente analisando enquanto pausado não fecha a pausa
+  const withClient = w.startWait(waits, 'AP', '2026-11-07');
+  assert.equal(w.openWait(withClient, 'pause').phase, 'AP');
+  // Saiu da pausa
+  waits = w.pauseTransition(waits, 'em_andamento', 'AP', '2026-11-12');
+  assert.equal(w.openWait(waits, 'pause'), null);
+  assert.equal(w.pauseTransition(waits, 'em_andamento', 'AP', '2026-11-13'), null, 'nada muda');
+  assert.equal(w.totalWaitDays(waits, '2026-12-01'), 30);
+  assert.equal(w.totalWaitDays(waits, '2026-12-01', 'pause'), 7);
+  assert.deepEqual(Object.keys(w.waitsByPhase(waits, '2026-12-01')), ['EP']);
+  assert.deepEqual(Object.keys(w.waitsByPhase(waits, '2026-12-01', 'pause')), ['AP']);
+});
+
+test('tempo parado por etapa: cliente e pausa, na ordem das etapas, totais e parte do projeto', () => {
+  const waits = [
+    { phase: 'AP', started_at: '2026-11-05', ended_at: '2026-11-12', kind: 'pause' },
+    { phase: 'EP', started_at: '2026-10-01', ended_at: '2026-10-21' },
+    { phase: 'EP', started_at: '2026-10-25', ended_at: '2026-11-04' },
+    { phase: 'Etapa antiga', started_at: '2026-09-01', ended_at: '2026-09-03' },
+    { phase: 'AP', started_at: '2026-11-20', ended_at: null },
+  ];
+  const s = w.stopSummary(waits, '2026-11-30', ['LV', 'EP', 'AP'], { start_date: '2026-08-31' });
+  assert.deepEqual(s.rows.map((r) => [r.phase, r.client?.days ?? 0, r.pause?.days ?? 0, r.days]), [
+    ['EP', 30, 0, 30],
+    ['AP', 10, 7, 17],
+    ['Etapa antiga', 2, 0, 2],
+  ]);
+  assert.equal(s.rows[0].client.times, 2);
+  assert.ok(s.rows[1].client.open, 'AP ainda com o cliente');
+  assert.deepEqual([s.clientDays, s.pauseDays, s.days, s.projectDays], [42, 7, 49, 91]);
+  assert.equal(s.share, 49 / 91);
+  // Projeto concluído conta até a conclusão; sem nada parado, sem linhas
+  assert.equal(w.stopSummary(waits, '2026-11-30', [], { start_date: '2026-08-31', completed_at: '2026-10-30T15:00:00Z' }).projectDays, 60);
+  assert.deepEqual(w.stopSummary([], '2026-11-30').rows, []);
+});

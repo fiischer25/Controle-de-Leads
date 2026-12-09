@@ -4,7 +4,7 @@
 // que montam a tela, iguais no Supabase e no modo demonstração.
 
 import type { ClientWait, ProjectStatus, TaskStatus } from './types';
-import { openWait, waitDays } from './clientWait';
+import { openWait, waitDays, waitsByPhase } from './clientWait';
 import { diffDays } from './utils';
 
 /** O que o banco devolve para o link do cliente. */
@@ -105,6 +105,11 @@ export interface PortalProject {
   stage: string;
   /** Projeto com o cliente analisando: etapa e há quantos dias. */
   waiting: { phase: string; days: number } | null;
+  /**
+   * Tempo com o cliente analisando ou aguardando a resposta dele, por etapa (na ordem das etapas),
+   * e o total. As pausas do projeto não entram (ficam só no sistema).
+   */
+  analysis: { rows: Array<{ phase: string; days: number; times: number; open: boolean }>; total: number };
   filesUrl: string | null;
   start: string;
   due: string | null;
@@ -256,6 +261,7 @@ export function portalView(data: PortalData, today: string): PortalView {
         phases,
         stage: stageLabel(p, phases),
         waiting: w && !finished ? { phase: w.phase, days: waitDays(w, today) } : null,
+        analysis: clientAnalysis(p.client_waits, phases.map((x) => x.name), today),
         filesUrl: cleanUrl(p.client_files_url),
         start: p.start_date,
         due: p.due_date,
@@ -365,4 +371,12 @@ export function documentKind(d: Pick<PortalDocument, 'name' | 'type'>): string {
   if (['doc', 'docx'].includes(ext)) return 'Documento';
   if (ext === 'dwg') return 'DWG';
   return ext ? ext.toUpperCase() : 'Arquivo';
+}
+
+/** Tempo com o cliente por etapa, na ordem das etapas (as que saíram das tarefas vão no fim). */
+export function clientAnalysis(waits: ClientWait[] | null | undefined, phases: string[], today: string): PortalProject['analysis'] {
+  const by = waitsByPhase(waits, today, 'client');
+  const names = [...phases.filter((p) => by[p]), ...Object.keys(by).filter((p) => !phases.includes(p))];
+  const rows = names.map((phase) => ({ phase, days: by[phase].days, times: by[phase].times, open: by[phase].open }));
+  return { rows, total: rows.reduce((a, r) => a + r.days, 0) };
 }

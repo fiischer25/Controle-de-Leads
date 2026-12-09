@@ -6,7 +6,7 @@ import { PROJECT_STATUS_STYLE } from '../../lib/status';
 import { autoProjectStatus } from '../../lib/domain';
 import type { Project, ProjectStatus, Task } from '../../lib/types';
 import { cn, today } from '../../lib/utils';
-import { CLIENT_WAIT_STAGE, endWaits, openWait, sinceLabel, startWait, waitDays } from '../../lib/clientWait';
+import { CLIENT_WAIT_STAGE, endWaits, openWait, pauseTransition, sinceLabel, startWait, waitDays } from '../../lib/clientWait';
 import { Popover } from '../ui';
 import { CLIENT_MEETING_STAGE, CONSTRUCTION_STAGE, macroStage, PAUSED_STAGE } from './rail';
 
@@ -97,6 +97,10 @@ export function ProjectStagePicker({
     if (value === CONSTRUCTION_STAGE) Object.assign(patch, { status: 'obra', status_manual: true });
     else if (value === PAUSED_STAGE) Object.assign(patch, { status: 'pausado', status_manual: true });
     else if (project.status === 'obra' || project.status === 'pausado') Object.assign(patch, { status: autoProjectStatus(tasks), status_manual: false });
+    // Em pausa: guarda desde quando e em qual etapa o projeto parou (sair da pausa fecha o período)
+    const pausePhase = rail.phases[rail.current] ?? (rail.phases.includes(stage.label) ? stage.label : stage.autoLabel);
+    const paused = pauseTransition(patch.client_waits ?? project.client_waits, patch.status ?? project.status, pausePhase, today());
+    if (paused) patch.client_waits = paused;
     if ((project.macro_stage ?? null) === value && (patch.status ?? project.status) === project.status && !patch.client_waits) return;
     updateProject(project.id, patch).catch(toast.error);
   };

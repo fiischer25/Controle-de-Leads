@@ -176,7 +176,7 @@ export default function ClientPortalPage() {
           <main className="mx-auto max-w-5xl px-4 pb-16 pt-8 md:px-8 md:pt-10" data-portal-project={project.name} data-portal-tab={tab}>
             {project.waiting && <WaitingNotice project={project} />}
             {tab === 'visao' && <Overview project={project} finance={view.finance} onTab={(t) => go({ aba: t })} />}
-            {tab === 'cronograma' && project.schedule && <ScheduleCard schedule={project.schedule} waitingPhase={project.waiting?.phase ?? null} />}
+            {tab === 'cronograma' && project.schedule && <ScheduleCard schedule={project.schedule} analysis={project.analysis.rows} />}
             {tab === 'atas' && (
               <div className="space-y-10">
                 <Documents documents={project.documents} />
@@ -348,7 +348,7 @@ function Overview({ project: p, finance, onTab }: { project: PortalProject; fina
         ) : (
           <ol>
             {p.phases.map((ph, i) => (
-              <PhaseRow key={ph.name} index={i + 1} phase={ph} waitingDays={p.waiting && p.waiting.phase === ph.name ? p.waiting.days : null} />
+              <PhaseRow key={ph.name} index={i + 1} phase={ph} analysis={p.analysis.rows.find((r) => r.phase === ph.name) ?? null} />
             ))}
           </ol>
         )}
@@ -374,6 +374,8 @@ function Overview({ project: p, finance, onTab }: { project: PortalProject; fina
             </ol>
           </section>
         )}
+
+        {p.analysis.total > 0 && <AnalysisCard project={p} />}
 
         <section className="panel !pb-4" aria-label="Última reunião">
           <SectionTitle aside={p.minutes.length > 0 && <LinkButton onClick={() => onTab('atas')}>Todas as atas</LinkButton>}>Última reunião</SectionTitle>
@@ -418,7 +420,9 @@ function Overview({ project: p, finance, onTab }: { project: PortalProject; fina
   );
 }
 
-function PhaseRow({ index, phase: ph, waitingDays }: { index: number; phase: PortalPhase; waitingDays: number | null }) {
+type AnalysisRow = PortalProject['analysis']['rows'][number];
+
+function PhaseRow({ index, phase: ph, analysis }: { index: number; phase: PortalPhase; analysis: AnalysisRow | null }) {
   const when =
     ph.state === 'done'
       ? ph.finishedAt
@@ -445,7 +449,12 @@ function PhaseRow({ index, phase: ph, waitingDays }: { index: number; phase: Por
           {ph.name}
           {ph.state === 'current' && <span className="ml-2 align-middle text-[11px] font-semibold uppercase tracking-[0.08em] text-brand-600">agora</span>}
         </div>
-        {waitingDays != null && <div className="mt-0.5 text-[12.5px] text-warning-fg">Com você para análise há {daysLabel(waitingDays)}</div>}
+        {analysis && (
+          <div className="mt-0.5 text-[12.5px] text-warning-fg" data-phase-analysis={analysis.days}>
+            {analysis.open ? `Com você para análise há ${daysLabel(analysis.days)}` : `Ficou com você para análise por ${daysLabel(analysis.days)}`}
+            {analysis.times > 1 && ` (${analysis.times} vezes)`}
+          </div>
+        )}
       </div>
       <div className="shrink-0 pt-0.5 text-right text-[12.5px] tabular text-faint">
         {when}
@@ -462,7 +471,7 @@ const BAR: Record<PortalPhase['state'], string> = {
 };
 
 /** Cronograma: uma barra por etapa, do início ao fim, no período do projeto, com a linha de hoje. */
-function ScheduleCard({ schedule: s, waitingPhase }: { schedule: PortalSchedule; waitingPhase: string | null }) {
+function ScheduleCard({ schedule: s, analysis }: { schedule: PortalSchedule; analysis: AnalysisRow[] }) {
   const lines = (
     <>
       {s.months.map((m) => (
@@ -521,7 +530,10 @@ function ScheduleCard({ schedule: s, waitingPhase }: { schedule: PortalSchedule;
                 </div>
                 <div className="text-[12px] tabular text-faint">
                   {r.start ? `${dm(r.start)} → ${dm(r.end)} · ${dayCount(r.days ?? 0)}` : 'Datas a definir'}
-                  {waitingPhase === r.name && <span className="text-warning-fg"> · com você</span>}
+                  {(() => {
+                    const a = analysis.find((x) => x.phase === r.name);
+                    return a ? <span className="text-warning-fg"> · com você {a.open ? `há ${dayCount(a.days)}` : dayCount(a.days)}</span> : null;
+                  })()}
                 </div>
               </div>
               <div className="relative mt-2 h-6 sm:mt-0">
@@ -742,5 +754,37 @@ function Total({ label, value, hint, danger }: { label: string; value: number; h
         {hint && <div className={cn('mt-0.5 text-[11.5px]', danger ? 'text-danger-fg' : 'text-faint')}>{hint}</div>}
       </div>
     </div>
+  );
+}
+
+/** Tempo que o projeto ficou com o cliente analisando ou aguardando a resposta dele, por etapa. */
+function AnalysisCard({ project: p }: { project: PortalProject }) {
+  const max = Math.max(1, ...p.analysis.rows.map((r) => r.days));
+  return (
+    <section className="panel !pb-4" aria-label="Tempo com você" data-portal-analysis={p.analysis.total}>
+      <SectionTitle>Tempo com você</SectionTitle>
+      <div className="border-t border-hairline pt-3">
+        <div className="font-display text-[26px] font-semibold leading-none tabular text-warning-fg">{dayCount(p.analysis.total)}</div>
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
+          Dias em que o projeto ficou aguardando a sua análise ou a sua resposta. Nesse tempo a etapa fica parada até o seu retorno.
+        </p>
+      </div>
+      <ul className="mt-3 space-y-2.5">
+        {p.analysis.rows.map((r) => (
+          <li key={r.phase} data-analysis-phase={r.phase}>
+            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+              <span className="min-w-0 truncate text-stone-700">{r.phase}</span>
+              <span className="shrink-0 tabular font-medium text-ink">
+                {dayCount(r.days)}
+                {r.open && <span className="ml-1 text-[11.5px] font-normal text-warning-fg">agora</span>}
+              </span>
+            </div>
+            <div className="mt-1 h-1 bg-stone-100">
+              <div className="h-full bg-warning-solid" style={{ width: `${Math.max(3, (r.days / max) * 100)}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
