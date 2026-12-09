@@ -184,3 +184,28 @@ test('documentos do projeto: mais recentes primeiro e o tipo de cada arquivo', (
   // Banco sem a migração dos documentos: lista vazia
   assert.deepEqual(portalView({ office: null, client: { name: 'J', finance: false }, projects: [project({})], tasks: [], entries: [] }, T).projects[0].documents, []);
 });
+
+test('tempo com o cliente por etapa no portal (sem as pausas)', () => {
+  const v = portalView(
+    {
+      office: null,
+      client: { name: 'Joana', finance: false },
+      projects: [
+        project({
+          client_waits: [
+            { phase: 'EP - Estudo preliminar', started_at: '2026-10-01', ended_at: '2026-10-31' },
+            { phase: 'LD - Levantamento', started_at: '2026-09-02', ended_at: '2026-09-05' },
+            { phase: 'AP - Anteprojeto', started_at: '2026-11-01', ended_at: '2026-11-10', kind: 'pause' },
+          ],
+        }),
+      ],
+      tasks,
+      entries: [],
+    },
+    T,
+  );
+  const a = v.projects[0].analysis;
+  assert.deepEqual(a.rows.map((r) => [r.phase, r.days, r.open]), [['LD - Levantamento', 3, false], ['EP - Estudo preliminar', 30, false]], 'na ordem das etapas, sem a pausa');
+  assert.equal(a.total, 33);
+  assert.equal(v.projects[0].waiting, null, 'pausa não é aguardando o cliente');
+});

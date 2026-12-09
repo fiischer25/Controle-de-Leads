@@ -193,6 +193,8 @@ export interface ClientWait {
   phase: string;
   started_at: string;
   ended_at: string | null;
+  /** Tipo do período: com o cliente analisando (padrão, sem o campo) ou projeto em pausa. */
+  kind?: 'pause';
 }
 
 export interface Project {

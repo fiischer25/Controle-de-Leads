@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, ExternalLink, Eye, HardHat, Hourglass, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Eye, HardHat, Hourglass, Pause, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { ProjectFinanceTab } from '../components/finance/ProjectFinanceTab';
 import { PlannedActualTab } from '../components/projects/PlannedActualTab';
@@ -9,6 +9,7 @@ import { ClientEditModal } from '../components/clients/ClientEditModal';
 import { ClientFilesSection } from '../components/projects/ClientFilesSection';
 import { ProjectMinutes } from '../components/projects/ProjectMinutes';
 import { DeletePhaseDialog, PhaseMenu, useCanDeletePhase } from '../components/projects/DeletePhase';
+import { StopTimePanel } from '../components/projects/StopTimePanel';
 import { PortalOutdatedNotice } from '../components/clients/PortalOutdatedNotice';
 import { WonDealModal } from '../components/leads/WonDealModal';
 import { FilesSection } from '../components/files/FilesSection';
@@ -17,10 +18,10 @@ import { SaveAsTemplateModal } from '../components/projects/SaveAsTemplateModal'
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useToast } from '../context/ToastContext';
 import { PROJECT_STATUS, PROJECT_STATUS_ORDER } from '../lib/constants';
-import { autoProjectStatus, orderedPhases, totalMinutes } from '../lib/domain';
+import { autoProjectStatus, orderedPhases, projectCurrentPhase, totalMinutes } from '../lib/domain';
 import type { Project, ProjectStatus, Task } from '../lib/types';
 import { CONSTRUCTION_STAGE, PAUSED_STAGE } from '../components/projects/rail';
-import { CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endWaits, openWait, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
+import { CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endWaits, openWait, pauseTransition, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
 import {
   byPosition,
   cn,
@@ -129,6 +130,7 @@ export default function ProjectDetailPage() {
   // Com o cliente analisando (Aguardando retorno cliente) e o tempo de cada etapa com ele
   const waiting = openWait(project.client_waits);
   const waitedByPhase = waitsByPhase(project.client_waits, today());
+  const pausedByPhase = waitsByPhase(project.client_waits, today(), 'pause');
   const waitedTotal = totalWaitDays(project.client_waits, today());
 
   /** Status escolhido à mão fica até voltar ao automático (null). */
@@ -142,6 +144,9 @@ export default function ProjectDetailPage() {
     } else if (status === 'pausado') patch.macro_stage = PAUSED_STAGE;
     // Saiu de Obra ou de Em pausa: a lista volta à etapa automática
     else if (project.macro_stage === CONSTRUCTION_STAGE || project.macro_stage === PAUSED_STAGE) patch.macro_stage = null;
+    // Em pausa: guarda desde quando e em qual etapa o projeto parou (sair da pausa fecha o período)
+    const paused = pauseTransition(patch.client_waits ?? project.client_waits, patch.status ?? project.status, phase, today());
+    if (paused) patch.client_waits = paused;
     return updateProject(project.id, patch).catch(toast.error);
   };
 
@@ -297,6 +302,15 @@ export default function ProjectDetailPage() {
                       cliente: {waitDaysLabel(waitedByPhase[p].days)}
                     </div>
                   )}
+                  {pausedByPhase[p] && (
+                    <div
+                      className={cn('flex items-center gap-1 truncate pr-2 text-[11.5px] tabular', pausedByPhase[p].open ? 'font-medium text-stone-700' : 'text-faint')}
+                      title={pausedByPhase[p].open ? `Em pausa ${sinceLabel(pausedByPhase[p].openDays)}` : `Ficou em pausa por ${waitDaysLabel(pausedByPhase[p].days)}`}
+                    >
+                      <Pause className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden />
+                      pausa: {waitDaysLabel(pausedByPhase[p].days)}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -328,6 +342,8 @@ export default function ProjectDetailPage() {
           { label: 'Horas registradas', value: formatMinutes(minutes), sub: estimated ? `de ${formatNumber(estimated)}h estimadas` : 'sem estimativa' },
         ]}
       />
+
+      <StopTimePanel project={project} phases={phases} />
 
       <Tabs<Tab>
         className="mt-12 md:mt-14"
@@ -835,9 +851,15 @@ function EditProjectModal({ project, onClose }: { project: Project; onClose: () 
     if (!v.name.trim()) return toast.error('Informe o nome do projeto.');
     setBusy(true);
     try {
+      // Mudou para Em pausa (ou saiu dela): abre ou fecha o período de pausa na etapa atual
+      const paused =
+        v.status !== project.status
+          ? pauseTransition(project.client_waits, v.status, projectCurrentPhase(project, db.tasks.filter((t) => t.project_id === project.id)), today())
+          : null;
       await updateProject(project.id, {
         name: v.name.trim(), client_id: v.client_id, project_type_id: v.project_type_id, status: v.status,
         ...(v.status !== project.status ? { status_manual: true } : {}),
+        ...(paused ? { client_waits: paused } : {}),
         manager_id: v.manager_id, member_ids: v.member_ids, start_date: v.start_date, due_date: v.due_date,
         area_m2: v.area_m2, site_address: v.site_address, site_city: v.site_city, description: v.description,
       });

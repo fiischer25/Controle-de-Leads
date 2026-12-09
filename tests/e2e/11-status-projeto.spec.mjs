@@ -277,6 +277,20 @@ export default async function ({ browser }) {
       eq(await row.getAttribute('data-project-paused'), 'sim', 'linha em pausa');
       ok(/bg-stone-100/.test(await row.getAttribute('class')), 'linha em pausa sem cinza');
       await row.locator('[data-project-dot="pausado"]').waitFor();
+      // A pausa fica guardada com a etapa em que o projeto parou
+      const pauses = () => project().then((p) => (p.client_waits ?? []).filter((w) => w.kind === 'pause'));
+      const open = (await pauses()).filter((w) => !w.ended_at);
+      eq(open.length, 1, 'pausa aberta');
+      ok(open[0].phase && open[0].phase !== 'Em pausa', `etapa da pausa: ${open[0].phase}`);
+      // Projeto parado há 4 dias: o quadro "Tempo parado" mostra a pausa na etapa
+      const start = new Date(Date.now() - 4 * 86400000).toLocaleDateString('sv-SE');
+      await patchTable(page, 'projects', 'rows.forEach((p) => { if (p.id === arg.id) p.client_waits = p.client_waits.map((w) => (w.kind === "pause" && !w.ended_at ? { ...w, started_at: arg.start } : w)); });', { id: pid, start });
+      await page.goto(`${BASE}/projetos/${pid}`);
+      const panel = page.locator('[data-stop-time]');
+      const prow = panel.locator(`[data-stop-phase="${open[0].phase}"]`);
+      eq(await prow.getAttribute('data-pause-days'), '4', 'dias em pausa na etapa');
+      ok((await prow.innerText()).includes('agora'), 'pausa em andamento');
+      await page.goto(BASE + '/projetos');
       // Volta ao automático: o status interno volta a seguir as tarefas
       await picker().click();
       await menu.getByRole('menuitemradio', { name: /^Automático/ }).click();
@@ -284,6 +298,7 @@ export default async function ({ browser }) {
       eq([(await project()).macro_stage ?? null, (await project()).status_manual], [null, false], 'saiu da pausa');
       ok((await project()).status !== 'pausado', 'continuou pausado');
       eq(await row.getAttribute('data-project-paused'), null, 'linha ainda em pausa');
+      ok((await pauses()).every((w) => w.ended_at), 'pausa fechada ao sair');
       // Dentro do projeto: status "Em pausa" aparece como etapa Em pausa na lista
       await page.goto(`${BASE}/projetos/${pid}`);
       await pickStatus('Em pausa');
