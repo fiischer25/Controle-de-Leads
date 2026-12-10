@@ -92,3 +92,21 @@ test('tempo parado por etapa: cliente e pausa, na ordem das etapas, totais e par
   assert.equal(w.stopSummary(waits, '2026-11-30', [], { start_date: '2026-08-31', completed_at: '2026-10-30T15:00:00Z' }).projectDays, 60);
   assert.deepEqual(w.stopSummary([], '2026-11-30').rows, []);
 });
+
+test('pausa do cliente: tipo próprio, troca de tipo mantém o início, fecha ao retomar', () => {
+  let waits = w.pauseTransition([], 'pausado', 'EP', '2026-11-01', 'client_pause');
+  assert.deepEqual(waits, [{ phase: 'EP', started_at: '2026-11-01', ended_at: null, kind: 'client_pause' }]);
+  assert.equal(w.openPause(waits).kind, 'client_pause');
+  assert.equal(w.openWait(waits, 'pause'), null);
+  assert.equal(w.pauseTransition(waits, 'pausado', 'EP', '2026-11-02', 'client_pause'), null, 'já pausado assim');
+  // Era interna: vira do cliente desde o início (e volta)
+  const internal = w.setPauseKind(waits, 'pause');
+  assert.deepEqual(internal[0], { phase: 'EP', started_at: '2026-11-01', ended_at: null, kind: 'pause' });
+  assert.equal(w.pauseTransition(internal, 'pausado', 'EP', '2026-11-03', 'client_pause')[0].kind, 'client_pause');
+  // Retomou: fecha
+  waits = w.pauseTransition(waits, 'em_andamento', 'EP', '2026-11-11');
+  assert.equal(w.openPause(waits), null);
+  const s = w.stopSummary([...waits, { phase: 'EP', started_at: '2026-10-01', ended_at: '2026-10-05' }, { phase: 'AP', started_at: '2026-11-20', ended_at: '2026-11-22', kind: 'pause' }], '2026-11-30', ['EP', 'AP']);
+  assert.deepEqual(s.rows.map((r) => [r.phase, r.client?.days ?? 0, r.clientPause?.days ?? 0, r.pause?.days ?? 0, r.days]), [['EP', 4, 10, 0, 14], ['AP', 0, 0, 2, 2]]);
+  assert.deepEqual([s.clientDays, s.clientPauseDays, s.pauseDays, s.days], [4, 10, 2, 16]);
+});

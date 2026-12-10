@@ -205,7 +205,37 @@ test('tempo com o cliente por etapa no portal (sem as pausas)', () => {
     T,
   );
   const a = v.projects[0].analysis;
-  assert.deepEqual(a.rows.map((r) => [r.phase, r.days, r.open]), [['LD - Levantamento', 3, false], ['EP - Estudo preliminar', 30, false]], 'na ordem das etapas, sem a pausa');
+  assert.deepEqual(a.rows.map((r) => [r.phase, r.days, r.open]), [['LD - Levantamento', 3, false], ['EP - Estudo preliminar', 30, false]], 'na ordem das etapas, sem a pausa interna');
   assert.equal(a.total, 33);
   assert.equal(v.projects[0].waiting, null, 'pausa não é aguardando o cliente');
+});
+
+test('pausa a pedido do cliente aparece no portal; a interna não', () => {
+  const v = portalView(
+    {
+      office: null,
+      client: { name: 'Joana', finance: false },
+      projects: [
+        project({
+          status: 'pausado',
+          client_waits: [
+            { phase: 'EP - Estudo preliminar', started_at: '2026-10-01', ended_at: '2026-10-11' },
+            { phase: 'AP - Anteprojeto', started_at: '2026-10-20', ended_at: '2026-10-25', kind: 'pause' },
+            { phase: 'AP - Anteprojeto', started_at: '2026-11-10', ended_at: null, kind: 'client_pause' },
+          ],
+        }),
+      ],
+      tasks,
+      entries: [],
+    },
+    T,
+  );
+  const p = v.projects[0];
+  assert.deepEqual(p.analysis.rows.map((r) => [r.phase, r.days, r.pauseDays, r.pauseOpen]), [['EP - Estudo preliminar', 10, 0, false], ['AP - Anteprojeto', 0, 10, true]]);
+  assert.deepEqual([p.analysis.analysisDays, p.analysis.pauseDays, p.analysis.total], [10, 10, 20]);
+  assert.deepEqual(p.clientPause, { phase: 'AP - Anteprojeto', days: 10 });
+  assert.equal(p.stage, 'Pausado a seu pedido');
+  // Pausa interna: o cliente vê só "Em pausa", sem o tempo
+  const internal = portalView({ office: null, client: { name: 'J', finance: false }, projects: [project({ status: 'pausado', client_waits: [{ phase: 'EP', started_at: '2026-11-01', ended_at: null, kind: 'pause' }] })], tasks, entries: [] }, T).projects[0];
+  assert.deepEqual([internal.stage, internal.clientPause, internal.analysis.total], ['Em pausa', null, 0]);
 });

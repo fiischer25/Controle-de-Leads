@@ -226,6 +226,18 @@ export default async function ({ browser }) {
       ok((await row.innerText()).includes('Ficou com você para análise por 30 dias'), 'texto da etapa');
       await page.getByRole('tab', { name: 'Cronograma' }).click();
       ok((await page.locator(`[data-schedule-row="${phases[0]}"]`).innerText()).includes('com você 30 dias'), 'cronograma');
+      // Pausa a pedido do cliente (5 dias) entra no tempo com ele; a interna não
+      await patchTable(
+        page,
+        'projects',
+        'rows.forEach((p) => { if (p.id === arg.id) p.client_waits = [...p.client_waits, { phase: arg.phase, started_at: arg.a, ended_at: arg.b, kind: "client_pause" }]; });',
+        { id: project.id, phase: phases[1], a: day(-15), b: day(-10) },
+      );
+      await page.goto(s.ctx.url);
+      eq(await page.locator('[data-portal-analysis]').getAttribute('data-portal-analysis'), '41', 'total com a pausa do cliente');
+      const cp = page.locator(`[data-portal-phase="${phases[1]}"] [data-phase-client-pause]`);
+      ok((await cp.innerText()).includes('Ficou pausado a seu pedido por 5 dias'), 'pausa do cliente na etapa');
+      ok((await page.locator('[data-portal-analysis]').innerText()).includes('Pausa a seu pedido: 5 dias'), 'resumo da pausa');
     },
     page,
   );

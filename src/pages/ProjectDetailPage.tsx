@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, ExternalLink, Eye, HardHat, Hourglass, Pause, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, PauseCircle, ExternalLink, Eye, HardHat, Hourglass, Pause, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { ProjectFinanceTab } from '../components/finance/ProjectFinanceTab';
 import { PlannedActualTab } from '../components/projects/PlannedActualTab';
@@ -21,7 +21,7 @@ import { PROJECT_STATUS, PROJECT_STATUS_ORDER } from '../lib/constants';
 import { autoProjectStatus, orderedPhases, projectCurrentPhase, totalMinutes } from '../lib/domain';
 import type { Project, ProjectStatus, Task } from '../lib/types';
 import { CONSTRUCTION_STAGE, PAUSED_STAGE } from '../components/projects/rail';
-import { CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endWaits, openWait, pauseTransition, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
+import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endWaits, openPause, openWait, pauseTransition, setPauseKind, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
 import {
   byPosition,
   cn,
@@ -131,6 +131,10 @@ export default function ProjectDetailPage() {
   const waiting = openWait(project.client_waits);
   const waitedByPhase = waitsByPhase(project.client_waits, today());
   const pausedByPhase = waitsByPhase(project.client_waits, today(), 'pause');
+  const clientPausedByPhase = waitsByPhase(project.client_waits, today(), 'client_pause');
+  // Pausa em andamento: interna ou a pedido do cliente
+  const pausing = openPause(project.client_waits);
+  const pauseKind = pausing?.kind === 'client_pause' ? 'client_pause' : 'pause';
   const waitedTotal = totalWaitDays(project.client_waits, today());
 
   /** Status escolhido à mão fica até voltar ao automático (null). */
@@ -141,14 +145,23 @@ export default function ProjectDetailPage() {
       patch.macro_stage = CONSTRUCTION_STAGE;
       // Foi para obra: o cliente já retornou
       if (waiting) patch.client_waits = endWaits(project.client_waits, today());
-    } else if (status === 'pausado') patch.macro_stage = PAUSED_STAGE;
-    // Saiu de Obra ou de Em pausa: a lista volta à etapa automática
-    else if (project.macro_stage === CONSTRUCTION_STAGE || project.macro_stage === PAUSED_STAGE) patch.macro_stage = null;
+    } else if (status === 'pausado') patch.macro_stage = pauseKind === 'client_pause' ? CLIENT_PAUSE_STAGE : PAUSED_STAGE;
+    // Saiu de Obra ou da pausa: a lista volta à etapa automática
+    else if (project.macro_stage === CONSTRUCTION_STAGE || project.macro_stage === PAUSED_STAGE || project.macro_stage === CLIENT_PAUSE_STAGE) patch.macro_stage = null;
     // Em pausa: guarda desde quando e em qual etapa o projeto parou (sair da pausa fecha o período)
-    const paused = pauseTransition(patch.client_waits ?? project.client_waits, patch.status ?? project.status, phase, today());
+    const paused = pauseTransition(patch.client_waits ?? project.client_waits, patch.status ?? project.status, phase, today(), pauseKind);
     if (paused) patch.client_waits = paused;
     return updateProject(project.id, patch).catch(toast.error);
   };
+
+  /** A pausa foi (ou não) a pedido do cliente: muda o tipo desde o início e a etapa na lista. */
+  const setClientPause = (byClient: boolean) =>
+    updateProject(project.id, {
+      client_waits: setPauseKind(project.client_waits, byClient ? 'client_pause' : 'pause'),
+      macro_stage: byClient ? CLIENT_PAUSE_STAGE : PAUSED_STAGE,
+    })
+      .then(() => toast.success(byClient ? 'Pausa a pedido do cliente: aparece para ele no portal.' : 'Pausa interna: fica só no sistema.'))
+      .catch(toast.error);
 
   /** O cliente retornou: fecha o período e a lista volta à etapa automática (pelas tarefas). */
   const clientReturned = () =>
@@ -258,6 +271,34 @@ export default function ProjectDetailPage() {
         </section>
       )}
 
+      {project.status === 'pausado' && pausing && (
+        <section
+          aria-label="Projeto em pausa"
+          data-project-pause={pauseKind}
+          className={cn(
+            'mb-6 flex flex-col gap-3 rounded-[2px] border px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between',
+            pauseKind === 'client_pause' ? 'border-warning-line bg-warning-bg' : 'border-line bg-stone-100',
+          )}
+        >
+          <div className="flex items-start gap-2.5 text-[14px] text-ink">
+            <Pause className={cn('mt-0.5 h-5 w-5 shrink-0', pauseKind === 'client_pause' ? 'text-warning-fg' : 'text-stone-600')} strokeWidth={1.8} />
+            <div>
+              {pauseKind === 'client_pause' ? 'Pausado a pedido do cliente' : 'Projeto em pausa'} <b className="font-semibold">{sinceLabel(waitDays(pausing, today()))}</b>, na etapa{' '}
+              <b className="font-medium">{pausing.phase}</b>.
+              <Switch
+                className="mt-1.5 text-[13px]"
+                checked={pauseKind === 'client_pause'}
+                onChange={setClientPause}
+                label={<span className="text-muted">A pedido do cliente (aparece para ele no portal)</span>}
+              />
+            </div>
+          </div>
+          <Button size="sm" variant="primary" icon={<RotateCcw className="h-4 w-4" strokeWidth={1.6} />} onClick={() => setStatus(null)} className="shrink-0">
+            Retomar projeto
+          </Button>
+        </section>
+      )}
+
       {allDone && (
         <section
           aria-label="Todas as tarefas concluídas"
@@ -300,6 +341,15 @@ export default function ProjectDetailPage() {
                     >
                       <Hourglass className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden />
                       cliente: {waitDaysLabel(waitedByPhase[p].days)}
+                    </div>
+                  )}
+                  {clientPausedByPhase[p] && (
+                    <div
+                      className={cn('flex items-center gap-1 truncate pr-2 text-[11.5px] tabular', clientPausedByPhase[p].open ? 'font-medium text-warning-fg' : 'text-faint')}
+                      title={clientPausedByPhase[p].open ? `Pausado a pedido do cliente ${sinceLabel(clientPausedByPhase[p].openDays)}` : `Pausado a pedido do cliente por ${waitDaysLabel(clientPausedByPhase[p].days)}`}
+                    >
+                      <PauseCircle className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden />
+                      pausa cliente: {waitDaysLabel(clientPausedByPhase[p].days)}
                     </div>
                   )}
                   {pausedByPhase[p] && (
@@ -854,7 +904,13 @@ function EditProjectModal({ project, onClose }: { project: Project; onClose: () 
       // Mudou para Em pausa (ou saiu dela): abre ou fecha o período de pausa na etapa atual
       const paused =
         v.status !== project.status
-          ? pauseTransition(project.client_waits, v.status, projectCurrentPhase(project, db.tasks.filter((t) => t.project_id === project.id)), today())
+          ? pauseTransition(
+              project.client_waits,
+              v.status,
+              projectCurrentPhase(project, db.tasks.filter((t) => t.project_id === project.id)),
+              today(),
+              openPause(project.client_waits)?.kind === 'client_pause' ? 'client_pause' : 'pause',
+            )
           : null;
       await updateProject(project.id, {
         name: v.name.trim(), client_id: v.client_id, project_type_id: v.project_type_id, status: v.status,

@@ -109,7 +109,24 @@ export interface PortalProject {
    * Tempo com o cliente analisando ou aguardando a resposta dele, por etapa (na ordem das etapas),
    * e o total. As pausas do projeto não entram (ficam só no sistema).
    */
-  analysis: { rows: Array<{ phase: string; days: number; times: number; open: boolean }>; total: number };
+  analysis: {
+    rows: Array<{
+      phase: string;
+      /** Dias com o cliente analisando. */
+      days: number;
+      times: number;
+      open: boolean;
+      /** Dias pausados a pedido do cliente. */
+      pauseDays: number;
+      pauseOpen: boolean;
+    }>;
+    /** Análise + pausas a pedido do cliente. */
+    total: number;
+    analysisDays: number;
+    pauseDays: number;
+  };
+  /** Pausado agora a pedido do cliente: etapa e há quantos dias. */
+  clientPause: { phase: string; days: number } | null;
   filesUrl: string | null;
   start: string;
   due: string | null;
@@ -221,7 +238,7 @@ export function portalPhases(tasks: PortalTaskRow[], status: ProjectStatus): Por
 function stageLabel(p: PortalProjectRow, phases: PortalPhase[]): string {
   if (p.status === 'concluido') return 'Projeto finalizado';
   if (p.status === 'obra') return 'Obra';
-  if (p.status === 'pausado') return 'Em pausa';
+  if (p.status === 'pausado') return openWait(p.client_waits, 'client_pause') ? 'Pausado a seu pedido' : 'Em pausa';
   const manual = p.macro_stage?.trim();
   const current = phases.find((x) => x.state === 'current');
   // Aguardando retorno: o aviso já diz; a etapa atual continua sendo a etapa em análise
@@ -262,6 +279,10 @@ export function portalView(data: PortalData, today: string): PortalView {
         stage: stageLabel(p, phases),
         waiting: w && !finished ? { phase: w.phase, days: waitDays(w, today) } : null,
         analysis: clientAnalysis(p.client_waits, phases.map((x) => x.name), today),
+        clientPause: (() => {
+          const cp = !finished ? openWait(p.client_waits, 'client_pause') : null;
+          return cp ? { phase: cp.phase, days: waitDays(cp, today) } : null;
+        })(),
         filesUrl: cleanUrl(p.client_files_url),
         start: p.start_date,
         due: p.due_date,
@@ -373,10 +394,24 @@ export function documentKind(d: Pick<PortalDocument, 'name' | 'type'>): string {
   return ext ? ext.toUpperCase() : 'Arquivo';
 }
 
-/** Tempo com o cliente por etapa, na ordem das etapas (as que saíram das tarefas vão no fim). */
+/**
+ * Tempo do cliente por etapa, na ordem das etapas (as que saíram das tarefas vão no fim): dias
+ * analisando e dias pausados a pedido dele. A pausa interna do escritório não entra.
+ */
 export function clientAnalysis(waits: ClientWait[] | null | undefined, phases: string[], today: string): PortalProject['analysis'] {
   const by = waitsByPhase(waits, today, 'client');
-  const names = [...phases.filter((p) => by[p]), ...Object.keys(by).filter((p) => !phases.includes(p))];
-  const rows = names.map((phase) => ({ phase, days: by[phase].days, times: by[phase].times, open: by[phase].open }));
-  return { rows, total: rows.reduce((a, r) => a + r.days, 0) };
+  const pause = waitsByPhase(waits, today, 'client_pause');
+  const all = [...new Set([...Object.keys(by), ...Object.keys(pause)])];
+  const names = [...phases.filter((p) => all.includes(p)), ...all.filter((p) => !phases.includes(p))];
+  const rows = names.map((phase) => ({
+    phase,
+    days: by[phase]?.days ?? 0,
+    times: by[phase]?.times ?? 0,
+    open: !!by[phase]?.open,
+    pauseDays: pause[phase]?.days ?? 0,
+    pauseOpen: !!pause[phase]?.open,
+  }));
+  const analysisDays = rows.reduce((a, r) => a + r.days, 0);
+  const pauseDays = rows.reduce((a, r) => a + r.pauseDays, 0);
+  return { rows, total: analysisDays + pauseDays, analysisDays, pauseDays };
 }

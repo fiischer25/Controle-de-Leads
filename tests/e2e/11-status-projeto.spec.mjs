@@ -91,7 +91,7 @@ export default async function ({ browser }) {
       // Depois muda para uma etapa (LD - Levantamento de Dados, a primeira do modelo)
       await picker().click();
       const phases = await menu.getByRole('menuitemradio').allInnerTexts();
-      const stagesOnly = phases.filter((t) => !['Reunião com cliente', 'Aguardando retorno cliente', 'Obra', 'Em pausa'].includes(t) && !/^Automático/.test(t));
+      const stagesOnly = phases.filter((t) => !['Reunião com cliente', 'Aguardando retorno cliente', 'Obra', 'Em pausa', 'Pausa do cliente'].includes(t) && !/^Automático/.test(t));
       const ld = stagesOnly.find((t) => /^LD - /.test(t)) ?? stagesOnly[0];
       await menu.getByRole('menuitemradio', { name: ld, exact: true }).click();
       await page.waitForTimeout(200);
@@ -308,6 +308,42 @@ export default async function ({ browser }) {
       await page.goto(`${BASE}/projetos/${pid}`);
       await pickStatus('Automático (pelas tarefas)');
       eq([(await project()).status_manual, (await project()).macro_stage ?? null], [false, null], 'de volta ao automático');
+    },
+    page,
+  );
+
+  await s.step(
+    'Pausa do cliente: na lista e no projeto, trocar o tipo da pausa e retomar',
+    async () => {
+      await page.goto(BASE + '/projetos');
+      const row = page.locator(`[data-project-row="${pid}"]`);
+      const name = (await project()).name;
+      const picker = () => row.getByRole('button', { name: new RegExp(`^Etapa de ${name}: `) });
+      const pauses = () => project().then((p) => (p.client_waits ?? []).filter((w) => w.kind === 'pause' || w.kind === 'client_pause'));
+      await picker().click();
+      await page.getByRole('menu', { name: `Etapa de ${name}` }).getByRole('menuitemradio', { name: 'Pausa do cliente', exact: true }).click();
+      await page.waitForTimeout(200);
+      eq([(await project()).macro_stage, (await project()).status, (await project()).status_manual], ['Pausa do cliente', 'pausado', true], 'pausa do cliente salva');
+      const open = (await pauses()).filter((w) => !w.ended_at);
+      eq(open.map((w) => w.kind), ['client_pause'], 'pausa aberta do cliente');
+      eq(await row.getAttribute('data-project-paused'), 'sim', 'linha cinza');
+      // No projeto: aviso de pausa, trocar para interna e de volta, depois retomar
+      await page.goto(`${BASE}/projetos/${pid}`);
+      const banner = page.locator('[data-project-pause]');
+      eq(await banner.getAttribute('data-project-pause'), 'client_pause', 'aviso da pausa do cliente');
+      ok((await banner.innerText()).includes('Pausado a pedido do cliente'), 'texto do aviso');
+      await banner.getByRole('switch').click();
+      await page.waitForFunction(() => document.querySelector('[data-project-pause]')?.getAttribute('data-project-pause') === 'pause');
+      eq([(await project()).macro_stage, (await pauses()).filter((w) => !w.ended_at).map((w) => w.kind)], ['Em pausa', ['pause']], 'virou pausa interna');
+      eq((await pauses()).filter((w) => !w.ended_at)[0].started_at, open[0].started_at, 'mesmo início');
+      await banner.getByRole('switch').click();
+      await page.waitForFunction(() => document.querySelector('[data-project-pause]')?.getAttribute('data-project-pause') === 'client_pause');
+      await banner.getByRole('button', { name: 'Retomar projeto' }).click();
+      await page.waitForFunction(() => !document.querySelector('[data-project-pause]'));
+      ok((await project()).status !== 'pausado', 'continuou pausado');
+      ok((await pauses()).every((w) => w.ended_at), 'pausa fechada');
+      eq((await project()).macro_stage ?? null, null, 'etapa da lista volta ao automático');
+      await page.locator('[data-stop-time] [data-client-pause-days]').first().waitFor();
     },
     page,
   );
