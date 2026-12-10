@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { entryTitle } from '../lib/finance';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Check, Download, ExternalLink, FileText, FolderOpen, Hourglass, Image as ImageIcon, Lock } from 'lucide-react';
+import { ArrowRight, Check, Download, ExternalLink, FileText, FolderOpen, Hourglass, Image as ImageIcon, Lock, PauseCircle } from 'lucide-react';
 import { backend } from '../lib/backend';
 import { useBranding } from '../context/BrandingContext';
 import { useToast } from '../context/ToastContext';
@@ -175,6 +175,15 @@ export default function ClientPortalPage() {
 
           <main className="mx-auto max-w-5xl px-4 pb-16 pt-8 md:px-8 md:pt-10" data-portal-project={project.name} data-portal-tab={tab}>
             {project.waiting && <WaitingNotice project={project} />}
+            {project.clientPause && (
+              <div className="mb-8 flex gap-3 rounded-[2px] border border-warning-line bg-warning-bg px-4 py-3.5 text-warning-fg" data-portal-client-pause={project.clientPause.days}>
+                <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.8} />
+                <div className="text-[13.5px] leading-relaxed">
+                  <b className="font-semibold">Projeto pausado a seu pedido</b> na etapa {project.clientPause.phase} ({sinceLabel(project.clientPause.days)}).
+                  <span className="block text-[13px] opacity-90">Quando quiser retomar, é só falar com a gente.</span>
+                </div>
+              </div>
+            )}
             {tab === 'visao' && <Overview project={project} finance={view.finance} onTab={(t) => go({ aba: t })} />}
             {tab === 'cronograma' && project.schedule && <ScheduleCard schedule={project.schedule} analysis={project.analysis.rows} />}
             {tab === 'atas' && (
@@ -449,10 +458,15 @@ function PhaseRow({ index, phase: ph, analysis }: { index: number; phase: Portal
           {ph.name}
           {ph.state === 'current' && <span className="ml-2 align-middle text-[11px] font-semibold uppercase tracking-[0.08em] text-brand-600">agora</span>}
         </div>
-        {analysis && (
+        {analysis && analysis.times > 0 && (
           <div className="mt-0.5 text-[12.5px] text-warning-fg" data-phase-analysis={analysis.days}>
             {analysis.open ? `Com você para análise há ${daysLabel(analysis.days)}` : `Ficou com você para análise por ${daysLabel(analysis.days)}`}
             {analysis.times > 1 && ` (${analysis.times} vezes)`}
+          </div>
+        )}
+        {analysis && (analysis.pauseDays > 0 || analysis.pauseOpen) && (
+          <div className="mt-0.5 text-[12.5px] text-warning-fg" data-phase-client-pause={analysis.pauseDays}>
+            {analysis.pauseOpen ? `Pausado a seu pedido há ${daysLabel(analysis.pauseDays)}` : `Ficou pausado a seu pedido por ${daysLabel(analysis.pauseDays)}`}
           </div>
         )}
       </div>
@@ -531,7 +545,9 @@ function ScheduleCard({ schedule: s, analysis }: { schedule: PortalSchedule; ana
                 <div className="text-[12px] tabular text-faint">
                   {r.start ? `${dm(r.start)} → ${dm(r.end)} · ${dayCount(r.days ?? 0)}` : 'Datas a definir'}
                   {(() => {
-                    const a = analysis.find((x) => x.phase === r.name);
+                    const a = analysis.find((x) => x.phase === r.name && x.times > 0);
+                    const pz = analysis.find((x) => x.phase === r.name && (x.pauseDays > 0 || x.pauseOpen));
+                    if (pz && !a) return <span className="text-warning-fg"> · pausado a seu pedido {dayCount(pz.pauseDays)}</span>;
                     return a ? <span className="text-warning-fg"> · com você {a.open ? `há ${dayCount(a.days)}` : dayCount(a.days)}</span> : null;
                   })()}
                 </div>
@@ -759,15 +775,22 @@ function Total({ label, value, hint, danger }: { label: string; value: number; h
 
 /** Tempo que o projeto ficou com o cliente analisando ou aguardando a resposta dele, por etapa. */
 function AnalysisCard({ project: p }: { project: PortalProject }) {
-  const max = Math.max(1, ...p.analysis.rows.map((r) => r.days));
+  const max = Math.max(1, ...p.analysis.rows.map((r) => r.days + r.pauseDays));
   return (
     <section className="panel !pb-4" aria-label="Tempo com você" data-portal-analysis={p.analysis.total}>
       <SectionTitle>Tempo com você</SectionTitle>
       <div className="border-t border-hairline pt-3">
         <div className="font-display text-[26px] font-semibold leading-none tabular text-warning-fg">{dayCount(p.analysis.total)}</div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
-          Dias em que o projeto ficou aguardando a sua análise ou a sua resposta. Nesse tempo a etapa fica parada até o seu retorno.
+          Dias em que o projeto ficou aguardando a sua análise ou a sua resposta{p.analysis.pauseDays > 0 ? ', ou pausado a seu pedido' : ''}. Nesse tempo a
+          etapa fica parada até o seu retorno.
         </p>
+        {p.analysis.pauseDays > 0 && (
+          <p className="mt-2 flex flex-wrap gap-x-4 text-[12.5px] tabular text-stone-700">
+            <span>Análise: {dayCount(p.analysis.analysisDays)}</span>
+            <span>Pausa a seu pedido: {dayCount(p.analysis.pauseDays)}</span>
+          </p>
+        )}
       </div>
       <ul className="mt-3 space-y-2.5">
         {p.analysis.rows.map((r) => (
@@ -775,12 +798,13 @@ function AnalysisCard({ project: p }: { project: PortalProject }) {
             <div className="flex items-baseline justify-between gap-3 text-[13px]">
               <span className="min-w-0 truncate text-stone-700">{r.phase}</span>
               <span className="shrink-0 tabular font-medium text-ink">
-                {dayCount(r.days)}
-                {r.open && <span className="ml-1 text-[11.5px] font-normal text-warning-fg">agora</span>}
+                {dayCount(r.days + r.pauseDays)}
+                {(r.open || r.pauseOpen) && <span className="ml-1 text-[11.5px] font-normal text-warning-fg">agora</span>}
               </span>
             </div>
-            <div className="mt-1 h-1 bg-stone-100">
-              <div className="h-full bg-warning-solid" style={{ width: `${Math.max(3, (r.days / max) * 100)}%` }} />
+            <div className="mt-1 flex h-1 bg-stone-100" title={r.pauseDays ? `Análise ${dayCount(r.days)} · pausa a seu pedido ${dayCount(r.pauseDays)}` : undefined}>
+              <div className="h-full bg-warning-solid" style={{ width: `${(r.days / max) * 100}%`, minWidth: r.days ? 3 : 0 }} />
+              <div className="h-full bg-warning-solid/45" style={{ width: `${(r.pauseDays / max) * 100}%`, minWidth: r.pauseDays ? 3 : 0 }} />
             </div>
           </li>
         ))}

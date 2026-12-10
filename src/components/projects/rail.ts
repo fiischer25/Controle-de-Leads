@@ -1,3 +1,4 @@
+import { CLIENT_PAUSE_STAGE } from '../../lib/clientWait';
 import { orderedPhases } from '../../lib/domain';
 import type { TaskTemplate } from '../../lib/types';
 import { byPosition } from '../../lib/utils';
@@ -73,4 +74,4 @@ export const isPausedStage = (
   project: { status: string; macro_stage?: string | null },
   rail: { phases: string[]; current: number },
   fallback = '',
-) => macroStage(project, rail, fallback).label === PAUSED_STAGE;
+) => [PAUSED_STAGE, CLIENT_PAUSE_STAGE].includes(macroStage(project, rail, fallback).label);

@@ -1,12 +1,12 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { CalendarDays, Check, ChevronDown, HardHat, Hourglass, Pause, RotateCcw, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, PauseCircle, HardHat, Hourglass, Pause, RotateCcw, type LucideIcon } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { PROJECT_STATUS_STYLE } from '../../lib/status';
 import { autoProjectStatus } from '../../lib/domain';
 import type { Project, ProjectStatus, Task } from '../../lib/types';
 import { cn, today } from '../../lib/utils';
-import { CLIENT_WAIT_STAGE, endWaits, openWait, pauseTransition, sinceLabel, startWait, waitDays } from '../../lib/clientWait';
+import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, endWaits, openWait, pauseTransition, sinceLabel, startWait, waitDays } from '../../lib/clientWait';
 import { Popover } from '../ui';
 import { CLIENT_MEETING_STAGE, CONSTRUCTION_STAGE, macroStage, PAUSED_STAGE } from './rail';
 
@@ -16,6 +16,7 @@ const SPECIAL: Array<{ label: string; Icon: LucideIcon; text: string }> = [
   { label: CLIENT_WAIT_STAGE, Icon: Hourglass, text: 'text-warning-fg' },
   { label: CONSTRUCTION_STAGE, Icon: HardHat, text: 'text-sand-700' },
   { label: PAUSED_STAGE, Icon: Pause, text: 'text-stone-600' },
+  { label: CLIENT_PAUSE_STAGE, Icon: PauseCircle, text: 'text-warning-fg' },
 ];
 const specialOf = (label: string) => SPECIAL.find((x) => x.label === label);
 /** Nome curto na lista (o completo fica no menu e no title). */
@@ -95,11 +96,12 @@ export function ProjectStagePicker({
     } else if (value !== CLIENT_WAIT_STAGE && waiting) patch.client_waits = endWaits(project.client_waits, today());
     // Obra e Em pausa na lista são também o status interno do projeto (e sair delas devolve ao automático)
     if (value === CONSTRUCTION_STAGE) Object.assign(patch, { status: 'obra', status_manual: true });
-    else if (value === PAUSED_STAGE) Object.assign(patch, { status: 'pausado', status_manual: true });
+    else if (value === PAUSED_STAGE || value === CLIENT_PAUSE_STAGE) Object.assign(patch, { status: 'pausado', status_manual: true });
     else if (project.status === 'obra' || project.status === 'pausado') Object.assign(patch, { status: autoProjectStatus(tasks), status_manual: false });
     // Em pausa: guarda desde quando e em qual etapa o projeto parou (sair da pausa fecha o período)
     const pausePhase = rail.phases[rail.current] ?? (rail.phases.includes(stage.label) ? stage.label : stage.autoLabel);
-    const paused = pauseTransition(patch.client_waits ?? project.client_waits, patch.status ?? project.status, pausePhase, today());
+    // Pausa do cliente aparece para ele no portal; Em pausa fica só no sistema
+    const paused = pauseTransition(patch.client_waits ?? project.client_waits, patch.status ?? project.status, pausePhase, today(), value === CLIENT_PAUSE_STAGE ? 'client_pause' : 'pause');
     if (paused) patch.client_waits = paused;
     if ((project.macro_stage ?? null) === value && (patch.status ?? project.status) === project.status && !patch.client_waits) return;
     updateProject(project.id, patch).catch(toast.error);
