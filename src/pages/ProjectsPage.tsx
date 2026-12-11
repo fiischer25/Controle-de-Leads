@@ -75,6 +75,18 @@ export default function ProjectsPage() {
       if (alerts.length || s.deadline === 'soon' || s.deadline === 'today') return 1;
       return 2;
     };
+    // Projetos em Obra ficam sempre no fim da lista, qualquer que seja a ordem escolhida
+    const obra = new Set(
+      summaries.filter((s) => isObraStage(s.project, projectRail(s, templates[s.project.project_type_id]), s.phase)).map((s) => s.project.id),
+    );
+    const last = (s: ProjectSummary) => (obra.has(s.project.id) ? 1 : 0);
+    const order = (a: ProjectSummary, b: ProjectSummary) => {
+      if (sort === 'prazo') return (a.project.due_date ?? '9999').localeCompare(b.project.due_date ?? '9999');
+      if (sort === 'nome') return a.project.name.localeCompare(b.project.name);
+      if (sort === 'progresso') return b.progress - a.progress;
+      if (sort === 'recentes') return b.project.created_at.localeCompare(a.project.created_at);
+      return urgency(a) - urgency(b) || (a.project.due_date ?? '9999').localeCompare(b.project.due_date ?? '9999');
+    };
     return summaries
       .filter((s) => {
         const p = s.project;
@@ -87,14 +99,8 @@ export default function ProjectsPage() {
         if (deadline === 'alerta' && !facts[p.id]?.alerts.length) return false;
         return matches(query, p.name, p.code, s.client?.name, p.site_city, s.type?.name);
       })
-      .sort((a, b) => {
-        if (sort === 'prazo') return (a.project.due_date ?? '9999').localeCompare(b.project.due_date ?? '9999');
-        if (sort === 'nome') return a.project.name.localeCompare(b.project.name);
-        if (sort === 'progresso') return b.progress - a.progress;
-        if (sort === 'recentes') return b.project.created_at.localeCompare(a.project.created_at);
-        return urgency(a) - urgency(b) || (a.project.due_date ?? '9999').localeCompare(b.project.due_date ?? '9999');
-      });
-  }, [summaries, scope, type, person, deadline, query, sort, facts]);
+      .sort((a, b) => last(a) - last(b) || order(a, b));
+  }, [summaries, scope, type, person, deadline, query, sort, facts, templates]);
 
 
   const kpis = useMemo(() => {
