@@ -33,6 +33,9 @@ export const CLIENT_MEETING_STAGE = 'Reunião com cliente';
 /** Etapa macro de acompanhamento da obra. */
 export const CONSTRUCTION_STAGE = 'Obra';
 
+/** Projeto finalizado (status interno "concluido"). */
+export const FINISHED_STAGE = 'Finalizado';
+
 /** Projeto parado (status interno "pausado"). */
 export const PAUSED_STAGE = 'Em pausa';
 
@@ -48,7 +51,7 @@ export function macroStage(
   const { phases, current } = rail;
   const autoLabel =
     project.status === 'concluido'
-      ? 'Finalizado'
+      ? FINISHED_STAGE
       : project.status === 'obra'
         ? CONSTRUCTION_STAGE
         : project.status === 'pausado'

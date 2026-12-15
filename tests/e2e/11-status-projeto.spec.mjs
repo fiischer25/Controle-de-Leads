@@ -91,7 +91,7 @@ export default async function ({ browser }) {
       // Depois muda para uma etapa (LD - Levantamento de Dados, a primeira do modelo)
       await picker().click();
       const phases = await menu.getByRole('menuitemradio').allInnerTexts();
-      const stagesOnly = phases.filter((t) => !['Reunião com cliente', 'Aguardando retorno cliente', 'Obra', 'Em pausa', 'Pausa do cliente'].includes(t) && !/^Automático/.test(t));
+      const stagesOnly = phases.filter((t) => !['Reunião com cliente', 'Aguardando retorno cliente', 'Obra', 'Em pausa', 'Pausa do cliente', 'Finalizado'].includes(t) && !/^Automático/.test(t));
       const ld = stagesOnly.find((t) => /^LD - /.test(t)) ?? stagesOnly[0];
       await menu.getByRole('menuitemradio', { name: ld, exact: true }).click();
       await page.waitForTimeout(200);
@@ -344,6 +344,35 @@ export default async function ({ browser }) {
       ok((await pauses()).every((w) => w.ended_at), 'pausa fechada');
       eq((await project()).macro_stage ?? null, null, 'etapa da lista volta ao automático');
       await page.locator('[data-stop-time] [data-client-pause-days]').first().waitFor();
+    },
+    page,
+  );
+
+  await s.step(
+    'Finalizado na lista: vai para a aba Finalizados; escolher outra etapa volta ao automático',
+    async () => {
+      await page.goto(BASE + '/projetos');
+      const name = (await project()).name;
+      const row = page.locator(`[data-project-row="${pid}"]`);
+      const picker = () => page.locator(`[data-project-row="${pid}"]`).getByRole('button', { name: new RegExp(`^Etapa de ${name}: `) });
+      await picker().click();
+      await page.getByRole('menu', { name: `Etapa de ${name}` }).getByRole('menuitemradio', { name: 'Finalizado', exact: true }).click();
+      await page.getByText(`${name} finalizado. Está na aba Finalizados.`).waitFor();
+      const p = await project();
+      eq([p.status, p.status_manual, p.macro_stage, !!p.completed_at], ['concluido', true, 'Finalizado', true], 'finalizado salvo');
+      eq(await row.count(), 0, 'continuou nos Ativos');
+      await page.getByRole('tab', { name: /^Finalizados/ }).click();
+      eq(await picker().getAttribute('data-project-stage'), 'Finalizado', 'na aba Finalizados');
+      await row.locator('[data-project-dot="concluido"]').waitFor();
+      // Era engano: escolher Automático devolve o status pelas tarefas
+      await picker().click();
+      await page.getByRole('menu', { name: `Etapa de ${name}` }).getByRole('menuitemradio', { name: /^Automático/ }).click();
+      await page.waitForTimeout(200);
+      const back = await project();
+      eq([back.status_manual, back.macro_stage ?? null, back.completed_at ?? null], [false, null, null], 'voltou ao automático');
+      ok(back.status !== 'concluido', 'continuou finalizado');
+      // Os próximos passos começam na página do projeto
+      await page.goto(`${BASE}/projetos/${pid}`);
     },
     page,
   );

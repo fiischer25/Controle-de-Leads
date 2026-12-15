@@ -52,6 +52,23 @@ export default async function ({ browser }) {
   );
 
   await s.step(
+    'aba Todos: finalizados depois dos de Obra',
+    async () => {
+      const { obra } = s.ctx;
+      await page.getByRole('combobox', { name: 'Ordenar' }).click();
+      await page.getByRole('option', { name: 'Mais urgentes primeiro', exact: true }).click();
+      await page.getByRole('tab', { name: /^Todos/ }).click();
+      const done = (await ls(page, 'projects')).filter((p) => p.status === 'concluido').map((p) => p.id);
+      ok(done.length >= 1, 'projeto finalizado na demonstração');
+      const ids = await page.locator('[data-project-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-project-row')));
+      eq(ids.slice(-done.length).sort(), [...done].sort(), 'finalizados no fim');
+      eq(ids.slice(-done.length - 2, -done.length).sort(), [...obra].sort(), 'obra logo antes');
+      await page.getByRole('tab', { name: /^Ativos/ }).click();
+    },
+    page,
+  );
+
+  await s.step(
     'cartões: Obra no fim',
     async () => {
       const { obra } = s.ctx;

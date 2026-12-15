@@ -75,11 +75,12 @@ export default function ProjectsPage() {
       if (alerts.length || s.deadline === 'soon' || s.deadline === 'today') return 1;
       return 2;
     };
-    // Projetos em Obra ficam sempre no fim da lista, qualquer que seja a ordem escolhida
+    // Projetos em Obra ficam sempre no fim da lista, qualquer que seja a ordem escolhida; os
+    // finalizados (aba Todos) depois deles
     const obra = new Set(
       summaries.filter((s) => isObraStage(s.project, projectRail(s, templates[s.project.project_type_id]), s.phase)).map((s) => s.project.id),
     );
-    const last = (s: ProjectSummary) => (obra.has(s.project.id) ? 1 : 0);
+    const last = (s: ProjectSummary) => (s.project.status === 'concluido' ? 2 : obra.has(s.project.id) ? 1 : 0);
     const order = (a: ProjectSummary, b: ProjectSummary) => {
       if (sort === 'prazo') return (a.project.due_date ?? '9999').localeCompare(b.project.due_date ?? '9999');
       if (sort === 'nome') return a.project.name.localeCompare(b.project.name);
