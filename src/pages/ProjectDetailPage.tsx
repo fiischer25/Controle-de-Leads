@@ -20,7 +20,7 @@ import { useToast } from '../context/ToastContext';
 import { PROJECT_STATUS, PROJECT_STATUS_ORDER } from '../lib/constants';
 import { autoProjectStatus, orderedPhases, projectCurrentPhase, totalMinutes } from '../lib/domain';
 import type { Project, ProjectStatus, Task } from '../lib/types';
-import { CONSTRUCTION_STAGE, PAUSED_STAGE } from '../components/projects/rail';
+import { CONSTRUCTION_STAGE, FINISHED_STAGE, PAUSED_STAGE } from '../components/projects/rail';
 import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endWaits, openPause, openWait, pauseTransition, setPauseKind, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
 import {
   byPosition,
@@ -146,8 +146,13 @@ export default function ProjectDetailPage() {
       // Foi para obra: o cliente já retornou
       if (waiting) patch.client_waits = endWaits(project.client_waits, today());
     } else if (status === 'pausado') patch.macro_stage = pauseKind === 'client_pause' ? CLIENT_PAUSE_STAGE : PAUSED_STAGE;
-    // Saiu de Obra ou da pausa: a lista volta à etapa automática
-    else if (project.macro_stage === CONSTRUCTION_STAGE || project.macro_stage === PAUSED_STAGE || project.macro_stage === CLIENT_PAUSE_STAGE) patch.macro_stage = null;
+    else if (status === 'concluido') {
+      // Finalizado: a lista mostra "Finalizado" e o período com o cliente (se houver) se encerra
+      patch.macro_stage = FINISHED_STAGE;
+      if (waiting) patch.client_waits = endWaits(project.client_waits, today());
+    }
+    // Saiu de Obra, da pausa ou de Finalizado: a lista volta à etapa automática
+    else if ([CONSTRUCTION_STAGE, PAUSED_STAGE, CLIENT_PAUSE_STAGE, FINISHED_STAGE].includes(project.macro_stage ?? '')) patch.macro_stage = null;
     // Em pausa: guarda desde quando e em qual etapa o projeto parou (sair da pausa fecha o período)
     const paused = pauseTransition(patch.client_waits ?? project.client_waits, patch.status ?? project.status, phase, today(), pauseKind);
     if (paused) patch.client_waits = paused;
