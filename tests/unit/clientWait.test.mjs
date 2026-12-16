@@ -110,3 +110,33 @@ test('pausa do cliente: tipo próprio, troca de tipo mantém o início, fecha ao
   assert.deepEqual(s.rows.map((r) => [r.phase, r.client?.days ?? 0, r.clientPause?.days ?? 0, r.pause?.days ?? 0, r.days]), [['EP', 4, 10, 0, 14], ['AP', 0, 0, 2, 2]]);
   assert.deepEqual([s.clientDays, s.clientPauseDays, s.pauseDays, s.days], [4, 10, 2, 16]);
 });
+
+test('tarefa "Aguardando cliente": abre e fecha o período na etapa da tarefa', () => {
+  const t1 = { id: 't1', phase: 'EP - Estudo Preliminar' };
+  let waits = w.taskWaitTransition([], t1, 'waiting', '2026-11-01');
+  assert.deepEqual(waits, [{ phase: 'EP - Estudo Preliminar', started_at: '2026-11-01', ended_at: null, task_id: 't1' }]);
+  assert.equal(w.taskWaitTransition(waits, t1, 'waiting', '2026-11-02'), null, 'já aguardando');
+  // Outra tarefa da mesma etapa ao mesmo tempo: os dias da etapa não contam em dobro
+  waits = w.taskWaitTransition(waits, { id: 't2', phase: 'EP - Estudo Preliminar' }, 'waiting', '2026-11-05');
+  assert.equal(w.openWaits(waits).length, 2);
+  waits = w.taskWaitTransition(waits, t1, 'doing', '2026-11-11');
+  assert.equal(w.waitsByPhase(waits, '2026-11-20')['EP - Estudo Preliminar'].days, 19, '01/11 a 20/11 (t2 ainda aberta)');
+  waits = w.taskWaitTransition(waits, { id: 't2', phase: 'EP - Estudo Preliminar' }, 'done', '2026-11-15');
+  const ep = w.waitsByPhase(waits, '2026-11-30')['EP - Estudo Preliminar'];
+  assert.deepEqual([ep.days, ep.times, ep.open], [14, 1, false], 'um período só: 01/11 a 15/11');
+  assert.equal(w.taskWaitTransition(waits, { id: 't3', phase: null }, 'waiting', '2026-12-01').at(-1).phase, 'Geral');
+  // Separados no tempo: dois períodos
+  const two = [...waits, { phase: 'EP - Estudo Preliminar', started_at: '2026-11-20', ended_at: '2026-11-25', task_id: 't4' }];
+  assert.deepEqual([w.waitsByPhase(two, '2026-11-30')['EP - Estudo Preliminar'].days, w.waitsByPhase(two, '2026-11-30')['EP - Estudo Preliminar'].times], [19, 2]);
+  assert.equal(w.totalWaitDays(two, '2026-11-30'), 19);
+});
+
+test('período antigo marcado pela lista fecha; os das tarefas ficam', () => {
+  const waits = [
+    { phase: 'AP', started_at: '2026-11-01', ended_at: null },
+    { phase: 'EP', started_at: '2026-11-03', ended_at: null, task_id: 't1' },
+    { phase: 'AP', started_at: '2026-11-04', ended_at: null, kind: 'pause' },
+  ];
+  const out = w.endListWaits(waits, '2026-11-10');
+  assert.deepEqual(out.map((x) => x.ended_at), ['2026-11-10', null, null]);
+});

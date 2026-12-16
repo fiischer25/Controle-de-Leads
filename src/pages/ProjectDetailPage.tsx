@@ -21,7 +21,7 @@ import { PROJECT_STATUS, PROJECT_STATUS_ORDER } from '../lib/constants';
 import { autoProjectStatus, orderedPhases, projectCurrentPhase, totalMinutes } from '../lib/domain';
 import type { Project, ProjectStatus, Task } from '../lib/types';
 import { CONSTRUCTION_STAGE, FINISHED_STAGE, PAUSED_STAGE } from '../components/projects/rail';
-import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endWaits, openPause, openWait, pauseTransition, setPauseKind, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
+import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endListWaits, endWaits, openPause, openWaits, pauseTransition, setPauseKind, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
 import {
   byPosition,
   cn,
@@ -76,7 +76,7 @@ type Tab = 'tasks' | 'timeline' | 'team' | 'info' | 'minutes' | 'finance' | 'pla
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
-  const { db, maps, isAdmin, settings, updateProject, deleteProject, applyTemplates, createTask, assignTasks, can } = useData();
+  const { db, maps, isAdmin, settings, updateProject, updateTask, deleteProject, applyTemplates, createTask, assignTasks, can } = useData();
   const summary = useProjectSummaries().find((s) => s.project.id === id);
   const toast = useToast();
   const navigate = useNavigate();
@@ -128,7 +128,11 @@ export default function ProjectDetailPage() {
   // Todas as tarefas concluídas: pergunta se o projeto foi finalizado ou segue em obra
   const allDone = tasks.length > 0 && open.length === 0 && (project.status === 'nao_iniciado' || project.status === 'em_andamento' || project.status === 'pausado');
   // Com o cliente analisando (Aguardando retorno cliente) e o tempo de cada etapa com ele
-  const waiting = openWait(project.client_waits);
+  // Tarefas "Aguardando cliente": o período mais antigo em aberto e as etapas com o cliente
+  const openNow = openWaits(project.client_waits);
+  const waiting = openNow[0] ?? null;
+  const waitingPhases = [...new Set(openNow.map((w) => w.phase))];
+  const waitingTasks = tasks.filter((t) => t.status === 'waiting');
   const waitedByPhase = waitsByPhase(project.client_waits, today());
   const pausedByPhase = waitsByPhase(project.client_waits, today(), 'pause');
   const clientPausedByPhase = waitsByPhase(project.client_waits, today(), 'client_pause');
@@ -168,12 +172,23 @@ export default function ProjectDetailPage() {
       .then(() => toast.success(byClient ? 'Pausa a pedido do cliente: aparece para ele no portal.' : 'Pausa interna: fica só no sistema.'))
       .catch(toast.error);
 
-  /** O cliente retornou: fecha o período e a lista volta à etapa automática (pelas tarefas). */
-  const clientReturned = () =>
-    updateProject(project.id, {
-      client_waits: endWaits(project.client_waits, today()),
-      ...(project.macro_stage === CLIENT_WAIT_STAGE ? { macro_stage: null } : {}),
-    }).catch(toast.error);
+  /**
+   * O cliente retornou: as tarefas "Aguardando cliente" voltam para Em andamento (fecha o período de
+   * cada etapa) e a lista volta à etapa automática (pelas tarefas).
+   */
+  const clientReturned = async () => {
+    try {
+      for (const t of waitingTasks) await updateTask(t.id, { status: 'doing' });
+      const fresh = endListWaits(project.client_waits, today());
+      await updateProject(project.id, {
+        ...(openWaits(project.client_waits).some((w) => !w.task_id) ? { client_waits: fresh } : {}),
+        ...(project.macro_stage === CLIENT_WAIT_STAGE ? { macro_stage: null } : {}),
+      });
+      toast.success(waitingTasks.length ? `${waitingTasks.length} ${waitingTasks.length === 1 ? 'tarefa voltou' : 'tarefas voltaram'} para Em andamento.` : 'Cliente retornou.');
+    } catch (e) {
+      toast.error(e);
+    }
+  };
 
   const addQuick = async (phaseName: string) => {
     const title = quick[phaseName]?.trim();
@@ -264,7 +279,14 @@ export default function ProjectDetailPage() {
             <Hourglass className="mt-0.5 h-5 w-5 shrink-0 text-warning-fg" strokeWidth={1.8} />
             <span>
               Aguardando retorno do cliente <b className="font-semibold text-warning-fg">{sinceLabel(waitDays(waiting, today()))}</b>, analisando{' '}
-              <b className="font-medium">{waiting.phase}</b>.
+              <b className="font-medium">{waitingPhases.join(', ')}</b>
+              {waitingTasks.length > 0 && (
+                <span className="text-muted">
+                  {' '}
+                  ({waitingTasks.length} {waitingTasks.length === 1 ? 'tarefa' : 'tarefas'})
+                </span>
+              )}
+              .
               {waitedTotal > waitDays(waiting, today()) && (
                 <span className="block text-[12.5px] text-muted">No total, o projeto já ficou {waitDaysLabel(waitedTotal)} com o cliente.</span>
               )}

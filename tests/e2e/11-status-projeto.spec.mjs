@@ -126,51 +126,55 @@ export default async function ({ browser }) {
   );
 
   await s.step(
-    'aguardando retorno do cliente: dias com o cliente na lista, no projeto e na etapa analisada',
+    'aguardando cliente: quem conta os dias é a tarefa (na etapa dela), não o status da lista',
     async () => {
       await page.goto(BASE + '/projetos');
       const row = page.locator(`[data-project-row="${pid}"]`);
       const name = (await project()).name;
       const picker = () => row.getByRole('button', { name: new RegExp(`^Etapa de ${name}: `) });
-      const phase = await picker().getAttribute('data-project-stage');
+      const day = (n) => new Date(Date.now() + n * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+      // Na lista é só a marcação: não conta dias
       await picker().click();
       await page.getByRole('menu', { name: `Etapa de ${name}` }).getByRole('menuitemradio', { name: 'Aguardando retorno cliente' }).click();
       await page.waitForTimeout(200);
-      const day = (n) => new Date(Date.now() + n * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
       let p = await project();
-      eq(p.macro_stage, 'Aguardando retorno cliente', 'etapa na lista');
-      eq(p.client_waits, [{ phase, started_at: day(0), ended_at: null }], 'período com o cliente (etapa em análise)');
-      await row.locator('[data-wait-days="0"]').getByText('desde hoje').waitFor();
+      eq([p.macro_stage, p.client_waits ?? []], ['Aguardando retorno cliente', []], 'lista não conta dias');
+      // Dentro do projeto: a tarefa fica "Aguardando cliente" e conta para a etapa dela
+      const task = (await ls(page, 'tasks')).filter((t) => t.project_id === pid).sort((a, b) => a.position - b.position)[0];
+      const phase = task.phase || 'Geral';
+      await page.goto(`${BASE}/projetos/${pid}`);
+      await page.getByRole('button', { name: new RegExp(`^Status de ${task.title}: `) }).first().click();
+      await page.getByRole('button', { name: 'Aguardando cliente', exact: true }).click();
+      await page.waitForTimeout(300);
+      p = await project();
+      eq(p.client_waits, [{ phase, started_at: day(0), ended_at: null, task_id: task.id }], 'período da tarefa na etapa');
+      eq((await ls(page, 'tasks')).find((t) => t.id === task.id).status, 'waiting', 'status da tarefa');
       // Cinco dias depois
       await patchTable(page, 'projects', `rows.forEach((x) => { if (x.id === arg) x.client_waits[0].started_at = '${day(-5)}'; });`, pid);
       await page.reload();
-      await row.locator('[data-wait-days="5"]').getByText('há 5 dias').waitFor();
-      // Dentro do projeto: aviso, etapa analisada na tabela e no trilho
-      await page.goto(`${BASE}/projetos/${pid}`);
       const banner = page.getByRole('region', { name: 'Aguardando retorno do cliente' });
       await banner.getByText('há 5 dias').waitFor();
       await banner.getByText(phase, { exact: true }).waitFor();
+      ok((await banner.innerText()).includes('(1 tarefa)'), 'tarefas aguardando');
       await page.locator(`[data-phase-wait="${phase}"]`).getByText('Com o cliente há 5 dias').waitFor();
       await page.getByRole('region', { name: 'Etapas' }).getByText('cliente: 5 dias').waitFor();
-      // O cliente retornou: fecha o período e a lista volta ao automático
+      eq(await page.locator(`[data-stop-phase="${phase}"]`).getAttribute('data-client-days'), '5', 'tempo parado na etapa');
+      await page.goto(BASE + '/projetos');
+      await row.locator('[data-wait-days="5"]').getByText('há 5 dias').waitFor();
+      // O cliente retornou: a tarefa volta para Em andamento, o período fecha e a lista volta ao automático
+      await page.goto(`${BASE}/projetos/${pid}`);
       await banner.getByRole('button', { name: 'Cliente retornou' }).click();
       await banner.waitFor({ state: 'detached' });
       p = await project();
       eq([p.macro_stage ?? null, p.client_waits[0].ended_at], [null, day(0)], 'retorno do cliente');
+      eq((await ls(page, 'tasks')).find((t) => t.id === task.id).status, 'doing', 'tarefa em andamento');
       await page.locator(`[data-phase-wait="${phase}"]`).getByText('Cliente analisou por 5 dias').waitFor();
       await page.goto(BASE + '/projetos');
       eq(await picker().getAttribute('data-stage-auto'), 'sim', 'lista de volta ao automático');
       ok(!(await row.locator('[data-wait-days]').count()), 'dias com o cliente ainda na lista');
-      // De novo com o cliente e trocar direto para uma etapa também fecha o período
-      await picker().click();
-      await page.getByRole('menu', { name: `Etapa de ${name}` }).getByRole('menuitemradio', { name: 'Aguardando retorno cliente' }).click();
-      await page.waitForTimeout(200);
-      eq((await project()).client_waits.length, 2, 'segundo período');
-      await picker().click();
-      await page.getByRole('menu', { name: `Etapa de ${name}` }).getByRole('menuitemradio', { name: /^Automático/ }).click();
-      await page.waitForTimeout(200);
-      eq((await project()).client_waits.map((w) => !!w.ended_at), [true, true], 'períodos fechados');
-      await patchTable(page, 'projects', "rows.forEach((x) => { if (x.id === arg) x.client_waits = []; });", pid);
+      // Volta ao estado de antes para os próximos passos
+      await patchTable(page, 'projects', "rows.forEach((x) => { if (x.id === arg) Object.assign(x, { client_waits: [], status: 'nao_iniciado', status_manual: false }); });", pid);
+      await patchTable(page, 'tasks', `rows.forEach((t) => { if (t.id === '${task.id}') Object.assign(t, { status: '${task.status}' }); });`, null);
     },
     page,
   );

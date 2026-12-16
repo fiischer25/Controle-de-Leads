@@ -32,7 +32,8 @@ import {
   type FinanceEntry,
   type LeadPaymentPlan,
 } from '../lib/types';
-import { byPosition, nowIso, uid } from '../lib/utils';
+import { byPosition, nowIso, today, uid } from '../lib/utils';
+import { taskWaitTransition } from '../lib/clientWait';
 import { canAccess } from '../lib/permissions';
 import { planAmounts } from '../lib/paymentPlan';
 import { useToast } from './ToastContext';
@@ -328,17 +329,20 @@ export function DataProvider({ userId, children }: { userId: string; children: R
   const patch = useCallback(async <T extends TableName>(table: T, id: string, changes: Partial<Tables[T]>) => {
     const withStamp = STAMPED.has(table) ? { ...changes, updated_at: nowIso() } : changes;
     const before = dbRef.current[table];
-    setDb((prev) => ({
+    const optimistic = (prev: Db): Db => ({
       ...prev,
       [table]: prev[table].map((r) => ((r as { id: string }).id === id ? { ...r, ...withStamp } : r)),
-    }));
+    });
+    // Já disponível para a próxima ação da mesma operação (ex.: várias tarefas mudando o mesmo projeto)
+    dbRef.current = optimistic(dbRef.current);
+    setDb(optimistic);
     try {
       const saved = await backend.update(table, id, withStamp as Partial<Tables[T]>);
-      setDb((prev) => ({
-        ...prev,
-        [table]: prev[table].map((r) => ((r as { id: string }).id === id ? saved : r)),
-      }));
+      const confirmed = (prev: Db): Db => ({ ...prev, [table]: prev[table].map((r) => ((r as { id: string }).id === id ? saved : r)) });
+      dbRef.current = confirmed(dbRef.current);
+      setDb(confirmed);
     } catch (e) {
+      dbRef.current = { ...dbRef.current, [table]: before };
       setDb((prev) => ({ ...prev, [table]: before }));
       throw e;
     }
@@ -350,6 +354,21 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     const set = new Set(ids);
     setDb((prev) => ({ ...prev, [table]: prev[table].filter((r) => !set.has((r as { id: string }).id)) }));
   }, []);
+
+  /**
+   * Tarefa "Aguardando cliente": abre (ou fecha) o período com o cliente na etapa dela, no projeto.
+   * É o que conta os dias de cada etapa no Tempo parado e no portal.
+   */
+  const syncTaskWait = useCallback(
+    async (task: Pick<Task, 'id' | 'phase' | 'project_id'>, to: string) => {
+      if (!task.project_id) return;
+      const project = dbRef.current.projects.find((p) => p.id === task.project_id);
+      if (!project) return;
+      const next = taskWaitTransition(project.client_waits, task, to, today());
+      if (next) await patch('projects', project.id, { client_waits: next });
+    },
+    [patch],
+  );
 
   const log = useCallback(
     async (entity: ActivityLog['entity'], entityId: string | null, action: string, description: string) => {
@@ -792,6 +811,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
         updated_at: now,
       };
       const [saved] = await insertRows('tasks', [task]);
+      if (saved.status === 'waiting') await syncTaskWait(saved, 'waiting');
       const project = saved.project_id ? dbRef.current.projects.find((p) => p.id === saved.project_id) : null;
       await log('task', saved.id, 'created', `criou a tarefa "${saved.title}"${project ? ` em ${project.name}` : ''}`);
       await notify(
@@ -802,7 +822,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       );
       return saved;
     },
-    [insertRows, log, notify, userId, me.name],
+    [insertRows, log, notify, userId, me.name, syncTaskWait],
   );
 
   const updateTask = useCallback(
@@ -813,6 +833,10 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       if (changes.status && changes.status !== 'done') next.completed_at = null;
       await patch('tasks', id, next);
       if (!before) return;
+      // Aguardando cliente: abre ou fecha o período da etapa (também quando a tarefa muda de etapa)
+      if (changes.status && changes.status !== before.status && (changes.status === 'waiting' || before.status === 'waiting')) {
+        await syncTaskWait({ ...before, phase: changes.phase !== undefined ? changes.phase : before.phase }, changes.status);
+      }
       if (changes.assignee_id && changes.assignee_id !== before.assignee_id) {
         await notify(changes.assignee_id, 'Tarefa designada a você', `${me.name} designou "${before.title}" para você.`, `/tarefas?tarefa=${id}`);
       }
@@ -832,7 +856,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
         }
       }
     },
-    [patch, notify, log, me.name, userId],
+    [patch, notify, log, me.name, userId, syncTaskWait],
   );
 
   const assignTasks = useCallback(
@@ -850,6 +874,9 @@ export function DataProvider({ userId, children }: { userId: string; children: R
 
   const deleteTask = useCallback(
     async (id: string) => {
+      // Tarefa aguardando o cliente: fecha o período antes de excluir
+      const doomed = dbRef.current.tasks.find((t) => t.id === id);
+      if (doomed?.status === 'waiting') await syncTaskWait(doomed, 'deleted');
       await removeRows('time_entries', dbRef.current.time_entries.filter((e) => e.task_id === id).map((e) => e.id));
       await removeRows('task_comments', dbRef.current.task_comments.filter((c) => c.task_id === id).map((c) => c.id));
       const files = (dbRef.current.tasks.find((t) => t.id === id)?.attachments ?? []).map((a) => a.path);
@@ -857,20 +884,21 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       // Arquivos anexados vão junto (falha aqui não desfaz a exclusão)
       if (files.length) await removeTeamFiles(files);
     },
-    [removeRows],
+    [removeRows, syncTaskWait],
   );
 
   const deleteTasks = useCallback(
     async (ids: string[]) => {
       if (!ids.length) return;
       const set = new Set(ids);
+      for (const t of dbRef.current.tasks.filter((x) => set.has(x.id) && x.status === 'waiting')) await syncTaskWait(t, 'deleted');
       await removeRows('time_entries', dbRef.current.time_entries.filter((e) => set.has(e.task_id)).map((e) => e.id));
       await removeRows('task_comments', dbRef.current.task_comments.filter((c) => set.has(c.task_id)).map((c) => c.id));
       const files = dbRef.current.tasks.filter((t) => set.has(t.id)).flatMap((t) => (t.attachments ?? []).map((a) => a.path));
       await removeRows('tasks', ids);
       if (files.length) await removeTeamFiles(files);
     },
-    [removeRows],
+    [removeRows, syncTaskWait],
   );
 
   const addComment = useCallback(
