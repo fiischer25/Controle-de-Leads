@@ -198,6 +198,8 @@ export interface ClientWait {
    * só no sistema) ou pausa a pedido do cliente (aparece para ele no portal).
    */
   kind?: 'pause' | 'client_pause';
+  /** Tarefa que ficou "Aguardando cliente" (o tempo conta para a etapa dela). Sem o campo: períodos antigos. */
+  task_id?: string;
 }
 
 export interface Project {
@@ -240,7 +242,7 @@ export interface Project {
 }
 
 /** meeting = reunião agendada com o cliente (migração 20261023000000). */
-export type TaskStatus = 'todo' | 'doing' | 'meeting' | 'review' | 'paused' | 'done';
+export type TaskStatus = 'todo' | 'doing' | 'meeting' | 'waiting' | 'review' | 'paused' | 'done';
 export type TaskPriority = 'baixa' | 'media' | 'alta' | 'urgente';
 
 export interface ChecklistItem {

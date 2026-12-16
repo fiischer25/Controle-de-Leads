@@ -7,7 +7,10 @@
 import type { ClientWait } from './types';
 import { diffDays } from './utils';
 
-/** Etapa da lista de projetos: o projeto está com o cliente, analisando. */
+/**
+ * Etapa da lista de projetos: o projeto está com o cliente, analisando. É só a marcação na lista:
+ * quem conta os dias é a tarefa com status "Aguardando cliente" (na etapa dela).
+ */
 export const CLIENT_WAIT_STAGE = 'Aguardando retorno cliente';
 
 /** Etapa da lista: pausa a pedido do cliente (status interno "pausado"; aparece para ele). */
@@ -22,6 +25,29 @@ const only = (waits: ClientWait[] | null | undefined, kind: StopKind) => (waits 
 export function openWait(waits: ClientWait[] | null | undefined, kind: StopKind = 'client'): ClientWait | null {
   return [...only(waits, kind)].reverse().find((w) => !w.ended_at) ?? null;
 }
+
+/** Períodos em aberto com o cliente (um por tarefa aguardando), mais antigos primeiro. */
+export const openWaits = (waits: ClientWait[] | null | undefined): ClientWait[] => only(waits, 'client').filter((w) => !w.ended_at);
+
+/**
+ * A tarefa mudou de status: entrar em "Aguardando cliente" abre um período na etapa dela; sair
+ * fecha. null = nada muda.
+ */
+export function taskWaitTransition(
+  waits: ClientWait[] | null | undefined,
+  task: { id: string; phase: string | null },
+  to: string,
+  today: string,
+): ClientWait[] | null {
+  const open = (waits ?? []).find((w) => w.task_id === task.id && !w.ended_at && kindOf(w) === 'client');
+  if (to === 'waiting' && !open) return [...(waits ?? []), { phase: task.phase || 'Geral', started_at: today, ended_at: null, task_id: task.id }];
+  if (to !== 'waiting' && open) return (waits ?? []).map((w) => (w === open ? { ...w, ended_at: today < w.started_at ? w.started_at : today } : w));
+  return null;
+}
+
+/** Fecha os períodos antigos com o cliente que não são de uma tarefa (marcados pela lista). */
+export const endListWaits = (waits: ClientWait[] | null | undefined, today: string): ClientWait[] =>
+  (waits ?? []).map((w) => (w.ended_at || w.task_id || kindOf(w) !== 'client' ? w : { ...w, ended_at: today < w.started_at ? w.started_at : today }));
 
 /** Dias corridos do período (até hoje, se ainda em aberto). */
 export function waitDays(w: Pick<ClientWait, 'started_at' | 'ended_at'>, today: string): number {
@@ -87,25 +113,42 @@ export interface PhaseWait {
   openDays: number;
 }
 
-/** Tempo com o cliente por etapa (com 'pause', o tempo em pausa). */
-export function waitsByPhase(waits: ClientWait[] | null | undefined, today: string, kind: StopKind = 'client'): Record<string, PhaseWait> {
-  const out: Record<string, PhaseWait> = {};
-  for (const w of only(waits, kind)) {
-    const p = (out[w.phase] ||= { days: 0, times: 0, open: false, openDays: 0 });
-    const d = waitDays(w, today);
-    p.days += d;
-    p.times += 1;
-    if (!w.ended_at) {
-      p.open = true;
-      p.openDays = d;
-    }
+/**
+ * Junta os períodos que se sobrepõem (ex.: duas tarefas da mesma etapa com o cliente ao mesmo
+ * tempo contam os dias uma vez só).
+ */
+function merged(list: ClientWait[], today: string): Array<{ start: string; end: string; open: boolean }> {
+  const spans = list
+    .map((w) => ({ start: w.started_at, end: w.ended_at ?? today, open: !w.ended_at }))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const out: Array<{ start: string; end: string; open: boolean }> = [];
+  for (const s of spans) {
+    const last = out[out.length - 1];
+    if (last && s.start <= last.end) {
+      if (s.end > last.end) last.end = s.end;
+      last.open ||= s.open;
+    } else out.push({ ...s });
   }
   return out;
 }
 
-/** Total de dias com o cliente no projeto (com 'pause', em pausa). */
+/** Tempo com o cliente por etapa (com 'pause', o tempo em pausa). */
+export function waitsByPhase(waits: ClientWait[] | null | undefined, today: string, kind: StopKind = 'client'): Record<string, PhaseWait> {
+  const by: Record<string, ClientWait[]> = {};
+  for (const w of only(waits, kind)) (by[w.phase] ||= []).push(w);
+  const out: Record<string, PhaseWait> = {};
+  for (const [phase, list] of Object.entries(by)) {
+    const spans = merged(list, today);
+    const days = (x: { start: string; end: string }) => Math.max(0, diffDays(x.start, x.end));
+    const open = spans.find((x) => x.open);
+    out[phase] = { days: spans.reduce((a, x) => a + days(x), 0), times: spans.length, open: !!open, openDays: open ? days(open) : 0 };
+  }
+  return out;
+}
+
+/** Total de dias com o cliente no projeto (com 'pause', em pausa), somando as etapas. */
 export const totalWaitDays = (waits: ClientWait[] | null | undefined, today: string, kind: StopKind = 'client') =>
-  only(waits, kind).reduce((a, w) => a + waitDays(w, today), 0);
+  Object.values(waitsByPhase(waits, today, kind)).reduce((a, p) => a + p.days, 0);
 
 export interface StopRow {
   phase: string;

@@ -6,7 +6,7 @@ import { PROJECT_STATUS_STYLE } from '../../lib/status';
 import { autoProjectStatus } from '../../lib/domain';
 import type { Project, ProjectStatus, Task } from '../../lib/types';
 import { cn, today } from '../../lib/utils';
-import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, endWaits, openWait, pauseTransition, sinceLabel, startWait, waitDays } from '../../lib/clientWait';
+import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, endListWaits, openWaits, pauseTransition, sinceLabel, waitDays } from '../../lib/clientWait';
 import { Popover } from '../ui';
 import { CLIENT_MEETING_STAGE, CONSTRUCTION_STAGE, FINISHED_STAGE, macroStage, PAUSED_STAGE } from './rail';
 
@@ -48,9 +48,9 @@ export function ProjectStatusDot({ status, className }: { status: ProjectStatus;
 
 const stop = (e: MouseEvent) => e.stopPropagation();
 
-/** Há quantos dias o projeto está com o cliente (só com "Aguardando retorno cliente"). */
+/** Há quantos dias o projeto está com o cliente (tarefas "Aguardando cliente"; a mais antiga). */
 function WaitChip({ project, small }: { project: Project; small?: boolean }) {
-  const w = openWait(project.client_waits);
+  const w = openWaits(project.client_waits)[0];
   if (!w) return null;
   const days = waitDays(w, today());
   return (
@@ -89,12 +89,9 @@ export function ProjectStagePicker({
   const stage = macroStage(project, rail, fallback);
   const set = (value: string | null) => {
     const patch: Partial<Project> = { macro_stage: value };
-    // Aguardando retorno: guarda desde quando e qual etapa o cliente está analisando; ao sair, fecha o período
-    const waiting = openWait(project.client_waits);
-    if (value === CLIENT_WAIT_STAGE && !waiting) {
-      const analyzed = rail.phases.includes(stage.label) ? stage.label : (rail.phases[rail.current] ?? stage.autoLabel);
-      patch.client_waits = startWait(project.client_waits, analyzed, today());
-    } else if (value !== CLIENT_WAIT_STAGE && waiting) patch.client_waits = endWaits(project.client_waits, today());
+    // "Aguardando retorno cliente" aqui é só a marcação na lista: quem conta os dias são as tarefas
+    // "Aguardando cliente" dentro do projeto. Ao sair, fecha um período antigo marcado pela lista.
+    if (value !== CLIENT_WAIT_STAGE && openWaits(project.client_waits).some((w) => !w.task_id)) patch.client_waits = endListWaits(project.client_waits, today());
     // Obra e Em pausa na lista são também o status interno do projeto (e sair delas devolve ao automático)
     if (value === CONSTRUCTION_STAGE) Object.assign(patch, { status: 'obra', status_manual: true });
     else if (value === PAUSED_STAGE || value === CLIENT_PAUSE_STAGE) Object.assign(patch, { status: 'pausado', status_manual: true });
@@ -140,7 +137,7 @@ export function ProjectStagePicker({
             <span className={cn('min-w-0 truncate', special ? cn('font-medium', special.text) : 'text-ink')} title={stage.label}>
               {shortLabel(stage.label)}
             </span>
-            {stage.label === CLIENT_WAIT_STAGE && <WaitChip project={project} />}
+            <WaitChip project={project} />
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" strokeWidth={1.8} aria-hidden />
           </button>
         )}
@@ -220,7 +217,7 @@ export function ProjectStageTag({ project, rail, fallback }: { project: Project;
       <span className={cn('min-w-0 truncate', special ? cn('font-medium', special.text) : 'text-stone-700')} title={stage.label}>
         {shortLabel(stage.label)}
       </span>
-      {stage.label === CLIENT_WAIT_STAGE && <WaitChip project={project} small />}
+      <WaitChip project={project} small />
     </span>
   );
 }
