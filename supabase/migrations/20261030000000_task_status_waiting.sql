@@ -3,11 +3,12 @@
 -- no projeto e "Tempo com você" no portal do cliente). Os períodos ficam em projects.client_waits.
 --
 -- Como aplicar: Supabase → SQL Editor → cole este arquivo inteiro → Run.
--- Pode ser executado mais de uma vez sem problemas.
+-- Pode ser executado mais de uma vez sem problemas. Já aceita também "Aguardando prefeitura" (city),
+-- para não desfazer a migração 20261031 se for aplicada depois dela.
 
 alter table public.tasks drop constraint if exists tasks_status_check;
 alter table public.tasks add constraint tasks_status_check
-  check (status in ('todo', 'doing', 'meeting', 'waiting', 'review', 'paused', 'done'));
+  check (status in ('todo', 'doing', 'meeting', 'waiting', 'city', 'review', 'paused', 'done'));
 
 -- Diagnóstico (Configurações → Banco de dados): a função existe quando esta atualização foi aplicada
 create or replace function public.airos_task_status_waiting()

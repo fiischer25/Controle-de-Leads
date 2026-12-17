@@ -185,7 +185,7 @@ export default function ClientPortalPage() {
               </div>
             )}
             {tab === 'visao' && <Overview project={project} finance={view.finance} onTab={(t) => go({ aba: t })} />}
-            {tab === 'cronograma' && project.schedule && <ScheduleCard schedule={project.schedule} analysis={project.analysis.rows} />}
+            {tab === 'cronograma' && project.schedule && <ScheduleCard schedule={project.schedule} analysis={project.analysis.rows} city={project.cityWait.rows} />}
             {tab === 'atas' && (
               <div className="space-y-10">
                 <Documents documents={project.documents} />
@@ -357,7 +357,13 @@ function Overview({ project: p, finance, onTab }: { project: PortalProject; fina
         ) : (
           <ol>
             {p.phases.map((ph, i) => (
-              <PhaseRow key={ph.name} index={i + 1} phase={ph} analysis={p.analysis.rows.find((r) => r.phase === ph.name) ?? null} />
+              <PhaseRow
+                key={ph.name}
+                index={i + 1}
+                phase={ph}
+                analysis={p.analysis.rows.find((r) => r.phase === ph.name) ?? null}
+                city={p.cityWait.rows.find((r) => r.phase === ph.name) ?? null}
+              />
             ))}
           </ol>
         )}
@@ -385,6 +391,7 @@ function Overview({ project: p, finance, onTab }: { project: PortalProject; fina
         )}
 
         {p.analysis.total > 0 && <AnalysisCard project={p} />}
+        {p.cityWait.total > 0 && <CityCard project={p} />}
 
         <section className="panel !pb-4" aria-label="Última reunião">
           <SectionTitle aside={p.minutes.length > 0 && <LinkButton onClick={() => onTab('atas')}>Todas as atas</LinkButton>}>Última reunião</SectionTitle>
@@ -431,7 +438,9 @@ function Overview({ project: p, finance, onTab }: { project: PortalProject; fina
 
 type AnalysisRow = PortalProject['analysis']['rows'][number];
 
-function PhaseRow({ index, phase: ph, analysis }: { index: number; phase: PortalPhase; analysis: AnalysisRow | null }) {
+type CityRow = PortalProject['cityWait']['rows'][number];
+
+function PhaseRow({ index, phase: ph, analysis, city }: { index: number; phase: PortalPhase; analysis: AnalysisRow | null; city: CityRow | null }) {
   const when =
     ph.state === 'done'
       ? ph.finishedAt
@@ -469,6 +478,12 @@ function PhaseRow({ index, phase: ph, analysis }: { index: number; phase: Portal
             {analysis.pauseOpen ? `Pausado a seu pedido há ${daysLabel(analysis.pauseDays)}` : `Ficou pausado a seu pedido por ${daysLabel(analysis.pauseDays)}`}
           </div>
         )}
+        {city && (
+          <div className="mt-0.5 text-[12.5px] text-info-fg" data-phase-city={city.days}>
+            {city.open ? `Aguardando a prefeitura há ${daysLabel(city.days)}` : `Aguardou a prefeitura por ${daysLabel(city.days)}`}
+            {city.times > 1 && ` (${city.times} vezes)`}
+          </div>
+        )}
       </div>
       <div className="shrink-0 pt-0.5 text-right text-[12.5px] tabular text-faint">
         {when}
@@ -485,7 +500,7 @@ const BAR: Record<PortalPhase['state'], string> = {
 };
 
 /** Cronograma: uma barra por etapa, do início ao fim, no período do projeto, com a linha de hoje. */
-function ScheduleCard({ schedule: s, analysis }: { schedule: PortalSchedule; analysis: AnalysisRow[] }) {
+function ScheduleCard({ schedule: s, analysis, city }: { schedule: PortalSchedule; analysis: AnalysisRow[]; city: CityRow[] }) {
   const lines = (
     <>
       {s.months.map((m) => (
@@ -549,6 +564,10 @@ function ScheduleCard({ schedule: s, analysis }: { schedule: PortalSchedule; ana
                     const pz = analysis.find((x) => x.phase === r.name && (x.pauseDays > 0 || x.pauseOpen));
                     if (pz && !a) return <span className="text-warning-fg"> · pausado a seu pedido {dayCount(pz.pauseDays)}</span>;
                     return a ? <span className="text-warning-fg"> · com você {a.open ? `há ${dayCount(a.days)}` : dayCount(a.days)}</span> : null;
+                  })()}
+                  {(() => {
+                    const c = city.find((x) => x.phase === r.name);
+                    return c ? <span className="text-info-fg"> · prefeitura {c.open ? `há ${dayCount(c.days)}` : dayCount(c.days)}</span> : null;
                   })()}
                 </div>
               </div>
@@ -805,6 +824,36 @@ function AnalysisCard({ project: p }: { project: PortalProject }) {
             <div className="mt-1 flex h-1 bg-stone-100" title={r.pauseDays ? `Análise ${dayCount(r.days)} · pausa a seu pedido ${dayCount(r.pauseDays)}` : undefined}>
               <div className="h-full bg-warning-solid" style={{ width: `${(r.days / max) * 100}%`, minWidth: r.days ? 3 : 0 }} />
               <div className="h-full bg-warning-solid/45" style={{ width: `${(r.pauseDays / max) * 100}%`, minWidth: r.pauseDays ? 3 : 0 }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Tempo que o projeto ficou aguardando a prefeitura (aprovação), por etapa. */
+function CityCard({ project: p }: { project: PortalProject }) {
+  const max = Math.max(1, ...p.cityWait.rows.map((r) => r.days));
+  return (
+    <section className="panel !pb-4" aria-label="Tempo na prefeitura" data-portal-city={p.cityWait.total}>
+      <SectionTitle>Tempo na prefeitura</SectionTitle>
+      <div className="border-t border-hairline pt-3">
+        <div className="font-display text-[26px] font-semibold leading-none tabular text-info-fg">{dayCount(p.cityWait.total)}</div>
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted">Dias em que o projeto ficou aguardando a análise ou a aprovação da prefeitura.</p>
+      </div>
+      <ul className="mt-3 space-y-2.5">
+        {p.cityWait.rows.map((r) => (
+          <li key={r.phase} data-city-phase={r.phase}>
+            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+              <span className="min-w-0 truncate text-stone-700">{r.phase}</span>
+              <span className="shrink-0 font-medium tabular text-ink">
+                {dayCount(r.days)}
+                {r.open && <span className="ml-1 text-[11.5px] font-normal text-info-fg">agora</span>}
+              </span>
+            </div>
+            <div className="mt-1 h-1 bg-stone-100">
+              <div className="h-full bg-info-solid" style={{ width: `${Math.max(3, (r.days / max) * 100)}%` }} />
             </div>
           </li>
         ))}

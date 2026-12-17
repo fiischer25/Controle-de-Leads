@@ -1,12 +1,12 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { CalendarDays, Check, CheckCircle2, ChevronDown, PauseCircle, HardHat, Hourglass, Pause, RotateCcw, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, ChevronDown, PauseCircle, HardHat, Hourglass, Landmark, Pause, RotateCcw, type LucideIcon } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { PROJECT_STATUS_STYLE } from '../../lib/status';
 import { autoProjectStatus } from '../../lib/domain';
 import type { Project, ProjectStatus, Task } from '../../lib/types';
 import { cn, today } from '../../lib/utils';
-import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, endListWaits, openWaits, pauseTransition, sinceLabel, waitDays } from '../../lib/clientWait';
+import { CITY_WAIT_STAGE, CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, endListWaits, openWaits, pauseTransition, sinceLabel, waitDays } from '../../lib/clientWait';
 import { Popover } from '../ui';
 import { CLIENT_MEETING_STAGE, CONSTRUCTION_STAGE, FINISHED_STAGE, macroStage, PAUSED_STAGE } from './rail';
 
@@ -14,6 +14,7 @@ import { CLIENT_MEETING_STAGE, CONSTRUCTION_STAGE, FINISHED_STAGE, macroStage, P
 const SPECIAL: Array<{ label: string; Icon: LucideIcon; text: string }> = [
   { label: CLIENT_MEETING_STAGE, Icon: CalendarDays, text: 'text-info-fg' },
   { label: CLIENT_WAIT_STAGE, Icon: Hourglass, text: 'text-warning-fg' },
+  { label: CITY_WAIT_STAGE, Icon: Landmark, text: 'text-info-fg' },
   { label: CONSTRUCTION_STAGE, Icon: HardHat, text: 'text-sand-700' },
   { label: PAUSED_STAGE, Icon: Pause, text: 'text-stone-600' },
   { label: CLIENT_PAUSE_STAGE, Icon: PauseCircle, text: 'text-warning-fg' },
@@ -50,19 +51,23 @@ const stop = (e: MouseEvent) => e.stopPropagation();
 
 /** Há quantos dias o projeto está com o cliente (tarefas "Aguardando cliente"; a mais antiga). */
 function WaitChip({ project, small }: { project: Project; small?: boolean }) {
-  const w = openWaits(project.client_waits)[0];
+  // A espera mais antiga em aberto: com o cliente ou na prefeitura
+  const w = [...openWaits(project.client_waits), ...openWaits(project.client_waits, 'city')].sort((a, b) => a.started_at.localeCompare(b.started_at))[0];
   if (!w) return null;
   const days = waitDays(w, today());
+  const city = w.kind === 'city';
   return (
     <span
       data-wait-days={days}
-      title={`Com o cliente analisando ${w.phase} ${sinceLabel(days)}`}
+      data-wait-kind={city ? 'city' : 'client'}
+      title={city ? `Aguardando a prefeitura em ${w.phase} ${sinceLabel(days)}` : `Com o cliente analisando ${w.phase} ${sinceLabel(days)}`}
       className={cn(
-        'shrink-0 whitespace-nowrap rounded-sm px-1.5 tabular',
+        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-1.5 tabular',
         small ? 'text-[11px]' : 'text-[11.5px]',
-        days > 7 ? 'bg-danger-bg text-danger-fg' : 'bg-warning-bg text-warning-fg',
+        city ? 'bg-info-bg text-info-fg' : days > 7 ? 'bg-danger-bg text-danger-fg' : 'bg-warning-bg text-warning-fg',
       )}
     >
+      {city && <Landmark className="h-3 w-3" strokeWidth={1.8} aria-hidden />}
       {sinceLabel(days)}
     </span>
   );

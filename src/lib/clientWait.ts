@@ -13,10 +13,13 @@ import { diffDays } from './utils';
  */
 export const CLIENT_WAIT_STAGE = 'Aguardando retorno cliente';
 
+/** Etapa da lista de projetos: aguardando aprovação da prefeitura (só a marcação; quem conta é a tarefa). */
+export const CITY_WAIT_STAGE = 'Aguardando prefeitura';
+
 /** Etapa da lista: pausa a pedido do cliente (status interno "pausado"; aparece para ele). */
 export const CLIENT_PAUSE_STAGE = 'Pausa do cliente';
 
-export type StopKind = 'client' | 'pause' | 'client_pause';
+export type StopKind = 'client' | 'pause' | 'client_pause' | 'city';
 export type PauseKind = 'pause' | 'client_pause';
 const kindOf = (w: ClientWait): StopKind => w.kind ?? 'client';
 const only = (waits: ClientWait[] | null | undefined, kind: StopKind) => (waits ?? []).filter((w) => kindOf(w) === kind);
@@ -26,12 +29,17 @@ export function openWait(waits: ClientWait[] | null | undefined, kind: StopKind 
   return [...only(waits, kind)].reverse().find((w) => !w.ended_at) ?? null;
 }
 
-/** Períodos em aberto com o cliente (um por tarefa aguardando), mais antigos primeiro. */
-export const openWaits = (waits: ClientWait[] | null | undefined): ClientWait[] => only(waits, 'client').filter((w) => !w.ended_at);
+/** Períodos em aberto com o cliente (ou, com 'city', na prefeitura), mais antigos primeiro. */
+export const openWaits = (waits: ClientWait[] | null | undefined, kind: 'client' | 'city' = 'client'): ClientWait[] =>
+  only(waits, kind).filter((w) => !w.ended_at).sort((a, b) => a.started_at.localeCompare(b.started_at));
+
+/** Status de tarefa que contam tempo de espera, e o tipo de cada um. */
+export const WAIT_STATUSES: Record<string, 'client' | 'city'> = { waiting: 'client', city: 'city' };
 
 /**
- * A tarefa mudou de status: entrar em "Aguardando cliente" abre um período na etapa dela; sair
- * fecha. null = nada muda.
+ * A tarefa mudou de status: entrar em "Aguardando cliente" ou "Aguardando prefeitura" abre um
+ * período na etapa dela; sair fecha (trocar de um para o outro fecha um e abre o outro).
+ * null = nada muda.
  */
 export function taskWaitTransition(
   waits: ClientWait[] | null | undefined,
@@ -39,10 +47,13 @@ export function taskWaitTransition(
   to: string,
   today: string,
 ): ClientWait[] | null {
-  const open = (waits ?? []).find((w) => w.task_id === task.id && !w.ended_at && kindOf(w) === 'client');
-  if (to === 'waiting' && !open) return [...(waits ?? []), { phase: task.phase || 'Geral', started_at: today, ended_at: null, task_id: task.id }];
-  if (to !== 'waiting' && open) return (waits ?? []).map((w) => (w === open ? { ...w, ended_at: today < w.started_at ? w.started_at : today } : w));
-  return null;
+  const want = WAIT_STATUSES[to] ?? null;
+  const open = (waits ?? []).find((w) => w.task_id === task.id && !w.ended_at && (kindOf(w) === 'client' || kindOf(w) === 'city'));
+  if (open && kindOf(open) === want) return null;
+  let next = waits ?? [];
+  if (open) next = next.map((w) => (w === open ? { ...w, ended_at: today < w.started_at ? w.started_at : today } : w));
+  if (want) next = [...next, { phase: task.phase || 'Geral', started_at: today, ended_at: null, task_id: task.id, ...(want === 'city' ? { kind: 'city' as const } : {}) }];
+  return open || want ? next : null;
 }
 
 /** Fecha os períodos antigos com o cliente que não são de uma tarefa (marcados pela lista). */
@@ -154,6 +165,8 @@ export interface StopRow {
   phase: string;
   /** Com o cliente analisando. */
   client: PhaseWait | null;
+  /** Aguardando a prefeitura. */
+  city: PhaseWait | null;
   /** Pausa a pedido do cliente. */
   clientPause: PhaseWait | null;
   /** Pausa interna. */
@@ -165,6 +178,7 @@ export interface StopRow {
 export interface StopSummary {
   rows: StopRow[];
   clientDays: number;
+  cityDays: number;
   clientPauseDays: number;
   pauseDays: number;
   days: number;
@@ -185,22 +199,28 @@ export function stopSummary(
   project?: { start_date?: string | null; completed_at?: string | null },
 ): StopSummary {
   const client = waitsByPhase(waits, today, 'client');
+  const city = waitsByPhase(waits, today, 'city');
   const clientPause = waitsByPhase(waits, today, 'client_pause');
   const pause = waitsByPhase(waits, today, 'pause');
-  const names = [...phases.filter((p) => client[p] || clientPause[p] || pause[p]), ...[...new Set((waits ?? []).map((w) => w.phase))].filter((p) => !phases.includes(p))];
+  const names = [
+    ...phases.filter((p) => client[p] || city[p] || clientPause[p] || pause[p]),
+    ...[...new Set((waits ?? []).map((w) => w.phase))].filter((p) => !phases.includes(p)),
+  ];
   const rows = names.map((phase) => {
     const c = client[phase] ?? null;
+    const ci = city[phase] ?? null;
     const cp = clientPause[phase] ?? null;
     const pa = pause[phase] ?? null;
-    return { phase, client: c, clientPause: cp, pause: pa, days: (c?.days ?? 0) + (cp?.days ?? 0) + (pa?.days ?? 0) };
+    return { phase, client: c, city: ci, clientPause: cp, pause: pa, days: (c?.days ?? 0) + (ci?.days ?? 0) + (cp?.days ?? 0) + (pa?.days ?? 0) };
   });
   const clientDays = totalWaitDays(waits, today, 'client');
+  const cityDays = totalWaitDays(waits, today, 'city');
   const clientPauseDays = totalWaitDays(waits, today, 'client_pause');
   const pauseDays = totalWaitDays(waits, today, 'pause');
   const end = project?.completed_at ? project.completed_at.slice(0, 10) : today;
   const projectDays = project?.start_date ? Math.max(0, diffDays(project.start_date, end)) : 0;
-  const days = clientDays + clientPauseDays + pauseDays;
-  return { rows, clientDays, clientPauseDays, pauseDays, days, projectDays, share: projectDays > 0 ? Math.min(1, days / projectDays) : null };
+  const days = clientDays + cityDays + clientPauseDays + pauseDays;
+  return { rows, clientDays, cityDays, clientPauseDays, pauseDays, days, projectDays, share: projectDays > 0 ? Math.min(1, days / projectDays) : null };
 }
 
 /** "desde hoje", "há 1 dia", "há 12 dias". */

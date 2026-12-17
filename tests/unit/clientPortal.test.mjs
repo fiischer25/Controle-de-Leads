@@ -239,3 +239,28 @@ test('pausa a pedido do cliente aparece no portal; a interna não', () => {
   const internal = portalView({ office: null, client: { name: 'J', finance: false }, projects: [project({ status: 'pausado', client_waits: [{ phase: 'EP', started_at: '2026-11-01', ended_at: null, kind: 'pause' }] })], tasks, entries: [] }, T).projects[0];
   assert.deepEqual([internal.stage, internal.clientPause, internal.analysis.total], ['Em pausa', null, 0]);
 });
+
+test('tempo na prefeitura por etapa no portal, separado do tempo com o cliente', () => {
+  const v = portalView(
+    {
+      office: null,
+      client: { name: 'Joana', finance: false },
+      projects: [
+        project({
+          client_waits: [
+            { phase: 'AP - Anteprojeto', started_at: '2026-10-01', ended_at: '2026-10-31', task_id: 'a', kind: 'city' },
+            { phase: 'AP - Anteprojeto', started_at: '2026-11-10', ended_at: null, task_id: 'b', kind: 'city' },
+            { phase: 'EP - Estudo preliminar', started_at: '2026-09-01', ended_at: '2026-09-05', task_id: 'c' },
+          ],
+        }),
+      ],
+      tasks,
+      entries: [],
+    },
+    T,
+  );
+  const p = v.projects[0];
+  assert.deepEqual(p.cityWait.rows.map((r) => [r.phase, r.days, r.times, r.open]), [['AP - Anteprojeto', 40, 2, true]]);
+  assert.equal(p.cityWait.total, 40);
+  assert.equal(p.analysis.total, 4, 'cliente à parte');
+});

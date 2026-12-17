@@ -125,6 +125,8 @@ export interface PortalProject {
     analysisDays: number;
     pauseDays: number;
   };
+  /** Tempo aguardando a prefeitura, por etapa (tarefas "Aguardando prefeitura"), e o total. */
+  cityWait: { rows: Array<{ phase: string; days: number; times: number; open: boolean }>; total: number };
   /** Pausado agora a pedido do cliente: etapa e há quantos dias. */
   clientPause: { phase: string; days: number } | null;
   filesUrl: string | null;
@@ -279,6 +281,7 @@ export function portalView(data: PortalData, today: string): PortalView {
         stage: stageLabel(p, phases),
         waiting: w && !finished ? { phase: w.phase, days: waitDays(w, today) } : null,
         analysis: clientAnalysis(p.client_waits, phases.map((x) => x.name), today),
+        cityWait: cityAnalysis(p.client_waits, phases.map((x) => x.name), today),
         clientPause: (() => {
           const cp = !finished ? openWait(p.client_waits, 'client_pause') : null;
           return cp ? { phase: cp.phase, days: waitDays(cp, today) } : null;
@@ -414,4 +417,12 @@ export function clientAnalysis(waits: ClientWait[] | null | undefined, phases: s
   const analysisDays = rows.reduce((a, r) => a + r.days, 0);
   const pauseDays = rows.reduce((a, r) => a + r.pauseDays, 0);
   return { rows, total: analysisDays + pauseDays, analysisDays, pauseDays };
+}
+
+/** Tempo aguardando a prefeitura por etapa, na ordem das etapas. */
+export function cityAnalysis(waits: ClientWait[] | null | undefined, phases: string[], today: string): PortalProject['cityWait'] {
+  const by = waitsByPhase(waits, today, 'city');
+  const names = [...phases.filter((p) => by[p]), ...Object.keys(by).filter((p) => !phases.includes(p))];
+  const rows = names.map((phase) => ({ phase, days: by[phase].days, times: by[phase].times, open: by[phase].open }));
+  return { rows, total: rows.reduce((a, r) => a + r.days, 0) };
 }
