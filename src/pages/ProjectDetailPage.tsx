@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, PauseCircle, ExternalLink, Eye, HardHat, Hourglass, Pause, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { CheckCircle2, Landmark, PauseCircle, ExternalLink, Eye, HardHat, Hourglass, Pause, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { ProjectFinanceTab } from '../components/finance/ProjectFinanceTab';
 import { PlannedActualTab } from '../components/projects/PlannedActualTab';
@@ -21,7 +21,7 @@ import { PROJECT_STATUS, PROJECT_STATUS_ORDER } from '../lib/constants';
 import { autoProjectStatus, orderedPhases, projectCurrentPhase, totalMinutes } from '../lib/domain';
 import type { Project, ProjectStatus, Task } from '../lib/types';
 import { CONSTRUCTION_STAGE, FINISHED_STAGE, PAUSED_STAGE } from '../components/projects/rail';
-import { CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endListWaits, endWaits, openPause, openWaits, pauseTransition, setPauseKind, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
+import { CITY_WAIT_STAGE, CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endListWaits, endWaits, openPause, openWaits, pauseTransition, setPauseKind, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
 import {
   byPosition,
   cn,
@@ -133,6 +133,12 @@ export default function ProjectDetailPage() {
   const waiting = openNow[0] ?? null;
   const waitingPhases = [...new Set(openNow.map((w) => w.phase))];
   const waitingTasks = tasks.filter((t) => t.status === 'waiting');
+  // Tarefas "Aguardando prefeitura": o mesmo, contado à parte
+  const cityNow = openWaits(project.client_waits, 'city');
+  const cityWaiting = cityNow[0] ?? null;
+  const cityPhases = [...new Set(cityNow.map((w) => w.phase))];
+  const cityTasks = tasks.filter((t) => t.status === 'city');
+  const cityByPhase = waitsByPhase(project.client_waits, today(), 'city');
   const waitedByPhase = waitsByPhase(project.client_waits, today());
   const pausedByPhase = waitsByPhase(project.client_waits, today(), 'pause');
   const clientPausedByPhase = waitsByPhase(project.client_waits, today(), 'client_pause');
@@ -176,6 +182,17 @@ export default function ProjectDetailPage() {
    * O cliente retornou: as tarefas "Aguardando cliente" voltam para Em andamento (fecha o período de
    * cada etapa) e a lista volta à etapa automática (pelas tarefas).
    */
+  /** A prefeitura retornou: as tarefas "Aguardando prefeitura" voltam para Em andamento. */
+  const cityReturned = async () => {
+    try {
+      for (const t of cityTasks) await updateTask(t.id, { status: 'doing' });
+      if (project.macro_stage === CITY_WAIT_STAGE) await updateProject(project.id, { macro_stage: null });
+      toast.success(`${cityTasks.length} ${cityTasks.length === 1 ? 'tarefa voltou' : 'tarefas voltaram'} para Em andamento.`);
+    } catch (e) {
+      toast.error(e);
+    }
+  };
+
   const clientReturned = async () => {
     try {
       for (const t of waitingTasks) await updateTask(t.id, { status: 'doing' });
@@ -298,6 +315,34 @@ export default function ProjectDetailPage() {
         </section>
       )}
 
+      {cityWaiting && (
+        <section
+          aria-label="Aguardando a prefeitura"
+          data-city-waiting={waitDays(cityWaiting, today())}
+          className="mb-6 flex flex-col gap-3 rounded-[2px] border border-info-line bg-info-bg px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="flex items-start gap-2.5 text-[14px] text-ink">
+            <Landmark className="mt-0.5 h-5 w-5 shrink-0 text-info-fg" strokeWidth={1.8} />
+            <span>
+              Aguardando a prefeitura <b className="font-semibold text-info-fg">{sinceLabel(waitDays(cityWaiting, today()))}</b>, em{' '}
+              <b className="font-medium">{cityPhases.join(', ')}</b>
+              {cityTasks.length > 0 && (
+                <span className="text-muted">
+                  {' '}
+                  ({cityTasks.length} {cityTasks.length === 1 ? 'tarefa' : 'tarefas'})
+                </span>
+              )}
+              .
+            </span>
+          </p>
+          {cityTasks.length > 0 && (
+            <Button size="sm" variant="primary" icon={<CheckCircle2 className="h-4 w-4" strokeWidth={1.6} />} onClick={cityReturned} className="shrink-0">
+              Prefeitura retornou
+            </Button>
+          )}
+        </section>
+      )}
+
       {project.status === 'pausado' && pausing && (
         <section
           aria-label="Projeto em pausa"
@@ -368,6 +413,15 @@ export default function ProjectDetailPage() {
                     >
                       <Hourglass className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden />
                       cliente: {waitDaysLabel(waitedByPhase[p].days)}
+                    </div>
+                  )}
+                  {cityByPhase[p] && (
+                    <div
+                      className={cn('flex items-center gap-1 truncate pr-2 text-[11.5px] tabular', cityByPhase[p].open ? 'font-medium text-info-fg' : 'text-faint')}
+                      title={cityByPhase[p].open ? `Aguardando a prefeitura ${sinceLabel(cityByPhase[p].openDays)}` : `Aguardou a prefeitura por ${waitDaysLabel(cityByPhase[p].days)}`}
+                    >
+                      <Landmark className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden />
+                      prefeitura: {waitDaysLabel(cityByPhase[p].days)}
                     </div>
                   )}
                   {clientPausedByPhase[p] && (

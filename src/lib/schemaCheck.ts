@@ -56,6 +56,7 @@ const REQUIRED: Array<{ file: string; label: string; probe: (b: SupabaseBackend)
   { file: '20261026000000_finance_payroll.sql', label: 'Folha de pagamento (mês de referência e pessoa)', probe: (b) => b.probe('finance_entries', 'reference_month,member_id') },
   { file: '20261025000000_project_client_waits.sql', label: 'Aguardando retorno do cliente (dias com o cliente)', probe: (b) => b.probe('projects', 'client_waits') },
   { file: '20261024000000_project_macro_stage.sql', label: 'Etapa macro na lista de projetos', probe: (b) => b.probe('projects', 'macro_stage') },
+  { file: '20261031000000_task_status_city.sql', label: 'Status de tarefa "Aguardando prefeitura" (dias na prefeitura por etapa)', probe: (b) => b.probeRpc('airos_task_status_city', {}) },
   { file: '20261030000000_task_status_waiting.sql', label: 'Status de tarefa "Aguardando cliente" (dias com o cliente por etapa)', probe: (b) => b.probeRpc('airos_task_status_waiting', {}) },
   { file: '20261023000000_task_status_meeting.sql', label: 'Status de tarefa "Reunião agendada"', probe: (b) => b.probeRpc('airos_task_status_meeting', {}) },
   { file: '20261018000000_project_status_obra.sql', label: 'Status do projeto: Obra e status definido à mão', probe: (b) => b.probe('projects', 'status_manual') },

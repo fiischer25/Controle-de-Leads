@@ -91,7 +91,7 @@ export default async function ({ browser }) {
       // Depois muda para uma etapa (LD - Levantamento de Dados, a primeira do modelo)
       await picker().click();
       const phases = await menu.getByRole('menuitemradio').allInnerTexts();
-      const stagesOnly = phases.filter((t) => !['Reunião com cliente', 'Aguardando retorno cliente', 'Obra', 'Em pausa', 'Pausa do cliente', 'Finalizado'].includes(t) && !/^Automático/.test(t));
+      const stagesOnly = phases.filter((t) => !['Reunião com cliente', 'Aguardando retorno cliente', 'Aguardando prefeitura', 'Obra', 'Em pausa', 'Pausa do cliente', 'Finalizado'].includes(t) && !/^Automático/.test(t));
       const ld = stagesOnly.find((t) => /^LD - /.test(t)) ?? stagesOnly[0];
       await menu.getByRole('menuitemradio', { name: ld, exact: true }).click();
       await page.waitForTimeout(200);
@@ -175,6 +175,54 @@ export default async function ({ browser }) {
       // Volta ao estado de antes para os próximos passos
       await patchTable(page, 'projects', "rows.forEach((x) => { if (x.id === arg) Object.assign(x, { client_waits: [], status: 'nao_iniciado', status_manual: false }); });", pid);
       await patchTable(page, 'tasks', `rows.forEach((t) => { if (t.id === '${task.id}') Object.assign(t, { status: '${task.status}' }); });`, null);
+    },
+    page,
+  );
+
+  await s.step(
+    'aguardando prefeitura: conta pela tarefa, à parte do cliente; na lista é só a marcação',
+    async () => {
+      await page.goto(BASE + '/projetos');
+      const row = page.locator(`[data-project-row="${pid}"]`);
+      const name = (await project()).name;
+      const picker = () => row.getByRole('button', { name: new RegExp(`^Etapa de ${name}: `) });
+      const day = (n) => new Date(Date.now() + n * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+      await picker().click();
+      await page.getByRole('menu', { name: `Etapa de ${name}` }).getByRole('menuitemradio', { name: 'Aguardando prefeitura' }).click();
+      await page.waitForTimeout(200);
+      let p = await project();
+      eq([p.macro_stage, p.client_waits ?? []], ['Aguardando prefeitura', []], 'lista não conta dias');
+      const task = (await ls(page, 'tasks')).filter((t) => t.project_id === pid).sort((a, b) => a.position - b.position)[1];
+      const phase = task.phase || 'Geral';
+      await page.goto(`${BASE}/projetos/${pid}`);
+      await page.getByRole('button', { name: new RegExp(`^Status de ${task.title}: `) }).first().click();
+      await page.getByRole('button', { name: 'Aguardando prefeitura', exact: true }).click();
+      await page.waitForTimeout(300);
+      p = await project();
+      eq(p.client_waits, [{ phase, started_at: day(0), ended_at: null, task_id: task.id, kind: 'city' }], 'período na prefeitura');
+      await patchTable(page, 'projects', `rows.forEach((x) => { if (x.id === arg) x.client_waits[0].started_at = '${day(-12)}'; });`, pid);
+      await page.reload();
+      const banner = page.getByRole('region', { name: 'Aguardando a prefeitura' });
+      await banner.getByText('há 12 dias').waitFor();
+      eq(await page.getByRole('region', { name: 'Aguardando retorno do cliente' }).count(), 0, 'não é aviso do cliente');
+      await page.locator(`[data-phase-city="${phase}"]`).getByText('Na prefeitura há 12 dias').waitFor();
+      await page.getByRole('region', { name: 'Etapas' }).getByText('prefeitura: 12 dias').waitFor();
+      const stop = page.locator(`[data-stop-phase="${phase}"]`);
+      eq([await stop.getAttribute('data-city-days'), await stop.getAttribute('data-client-days')], ['12', '0'], 'tempo parado');
+      await page.goto(BASE + '/projetos');
+      eq(await row.locator('[data-wait-days]').getAttribute('data-wait-kind'), 'city', 'dias na lista');
+      // A prefeitura retornou: a tarefa volta para Em andamento e a lista volta ao automático
+      await page.goto(`${BASE}/projetos/${pid}`);
+      await banner.getByRole('button', { name: 'Prefeitura retornou' }).click();
+      await banner.waitFor({ state: 'detached' });
+      p = await project();
+      eq([p.macro_stage ?? null, p.client_waits[0].ended_at], [null, day(0)], 'prefeitura retornou');
+      eq((await ls(page, 'tasks')).find((t) => t.id === task.id).status, 'doing', 'tarefa em andamento');
+      await page.locator(`[data-phase-city="${phase}"]`).getByText('Prefeitura levou 12 dias').waitFor();
+      await patchTable(page, 'projects', "rows.forEach((x) => { if (x.id === arg) Object.assign(x, { client_waits: [], status: 'nao_iniciado', status_manual: false }); });", pid);
+      await patchTable(page, 'tasks', `rows.forEach((t) => { if (t.id === '${task.id}') Object.assign(t, { status: '${task.status}' }); });`, null);
+      // O próximo passo começa na lista de projetos
+      await page.goto(BASE + '/projetos');
     },
     page,
   );

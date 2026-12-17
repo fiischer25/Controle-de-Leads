@@ -33,7 +33,7 @@ import {
   type LeadPaymentPlan,
 } from '../lib/types';
 import { byPosition, nowIso, today, uid } from '../lib/utils';
-import { taskWaitTransition } from '../lib/clientWait';
+import { taskWaitTransition, WAIT_STATUSES } from '../lib/clientWait';
 import { canAccess } from '../lib/permissions';
 import { planAmounts } from '../lib/paymentPlan';
 import { useToast } from './ToastContext';
@@ -811,7 +811,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
         updated_at: now,
       };
       const [saved] = await insertRows('tasks', [task]);
-      if (saved.status === 'waiting') await syncTaskWait(saved, 'waiting');
+      if (WAIT_STATUSES[saved.status]) await syncTaskWait(saved, saved.status);
       const project = saved.project_id ? dbRef.current.projects.find((p) => p.id === saved.project_id) : null;
       await log('task', saved.id, 'created', `criou a tarefa "${saved.title}"${project ? ` em ${project.name}` : ''}`);
       await notify(
@@ -834,7 +834,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       await patch('tasks', id, next);
       if (!before) return;
       // Aguardando cliente: abre ou fecha o período da etapa (também quando a tarefa muda de etapa)
-      if (changes.status && changes.status !== before.status && (changes.status === 'waiting' || before.status === 'waiting')) {
+      if (changes.status && changes.status !== before.status && (WAIT_STATUSES[changes.status] || WAIT_STATUSES[before.status])) {
         await syncTaskWait({ ...before, phase: changes.phase !== undefined ? changes.phase : before.phase }, changes.status);
       }
       if (changes.assignee_id && changes.assignee_id !== before.assignee_id) {
@@ -876,7 +876,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     async (id: string) => {
       // Tarefa aguardando o cliente: fecha o período antes de excluir
       const doomed = dbRef.current.tasks.find((t) => t.id === id);
-      if (doomed?.status === 'waiting') await syncTaskWait(doomed, 'deleted');
+      if (doomed && WAIT_STATUSES[doomed.status]) await syncTaskWait(doomed, 'deleted');
       await removeRows('time_entries', dbRef.current.time_entries.filter((e) => e.task_id === id).map((e) => e.id));
       await removeRows('task_comments', dbRef.current.task_comments.filter((c) => c.task_id === id).map((c) => c.id));
       const files = (dbRef.current.tasks.find((t) => t.id === id)?.attachments ?? []).map((a) => a.path);
@@ -891,7 +891,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     async (ids: string[]) => {
       if (!ids.length) return;
       const set = new Set(ids);
-      for (const t of dbRef.current.tasks.filter((x) => set.has(x.id) && x.status === 'waiting')) await syncTaskWait(t, 'deleted');
+      for (const t of dbRef.current.tasks.filter((x) => set.has(x.id) && WAIT_STATUSES[x.status])) await syncTaskWait(t, 'deleted');
       await removeRows('time_entries', dbRef.current.time_entries.filter((e) => set.has(e.task_id)).map((e) => e.id));
       await removeRows('task_comments', dbRef.current.task_comments.filter((c) => set.has(c.task_id)).map((c) => c.id));
       const files = dbRef.current.tasks.filter((t) => set.has(t.id)).flatMap((t) => (t.attachments ?? []).map((a) => a.path));

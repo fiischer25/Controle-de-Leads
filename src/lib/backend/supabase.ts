@@ -53,7 +53,7 @@ function translateError(message: string): string {
     return 'O banco ainda não tem a etapa macro dos projetos. Abra Configurações → Banco de dados e aplique “Etapa macro na lista de projetos” (migração 20261024000000_project_macro_stage.sql).';
   }
   if (/tasks_status_check/i.test(message)) {
-    return 'O banco ainda não aceita este status de tarefa. Abra Configurações → Banco de dados e aplique “Status de tarefa "Aguardando cliente"” (migração 20261030000000_task_status_waiting.sql).';
+    return 'O banco ainda não aceita este status de tarefa. Abra Configurações → Banco de dados e aplique “Status de tarefa "Aguardando prefeitura"” (migração 20261031000000_task_status_city.sql).';
   }
   if (/billing_reminder|billing_(enabled|days|on_due|hour|payment)/i.test(message) && /schema cache|does not exist|relation|column/i.test(message)) {
     return 'O banco ainda não tem os Lembretes de cobrança. Abra Configurações → Banco de dados e aplique “Lembretes de cobrança” (migração 20261021000000_billing_reminders.sql).';

@@ -140,3 +140,18 @@ test('período antigo marcado pela lista fecha; os das tarefas ficam', () => {
   const out = w.endListWaits(waits, '2026-11-10');
   assert.deepEqual(out.map((x) => x.ended_at), ['2026-11-10', null, null]);
 });
+
+test('tarefa "Aguardando prefeitura": conta à parte do cliente; trocar de um para o outro fecha e abre', () => {
+  const t = { id: 't1', phase: 'PL - Projeto Legal' };
+  let waits = w.taskWaitTransition([], t, 'city', '2026-11-01');
+  assert.deepEqual(waits, [{ phase: 'PL - Projeto Legal', started_at: '2026-11-01', ended_at: null, task_id: 't1', kind: 'city' }]);
+  assert.equal(w.taskWaitTransition(waits, t, 'city', '2026-11-02'), null, 'já na prefeitura');
+  assert.equal(w.openWaits(waits).length, 0, 'não é tempo do cliente');
+  assert.equal(w.openWaits(waits, 'city').length, 1);
+  // Prefeitura pediu ajuste e o cliente precisa decidir: troca direto
+  waits = w.taskWaitTransition(waits, t, 'waiting', '2026-11-21');
+  assert.deepEqual(waits.map((x) => [x.kind ?? 'client', x.ended_at]), [['city', '2026-11-21'], ['client', null]]);
+  waits = w.taskWaitTransition(waits, t, 'doing', '2026-11-26');
+  const s = w.stopSummary(waits, '2026-11-30', ['PL - Projeto Legal']);
+  assert.deepEqual([s.rows[0].city.days, s.rows[0].client.days, s.cityDays, s.clientDays, s.days], [20, 5, 20, 5, 25]);
+});

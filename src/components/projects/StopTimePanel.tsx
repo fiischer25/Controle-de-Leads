@@ -1,21 +1,28 @@
-// Tempo parado do projeto, por etapa: dias com o cliente analisando ("Aguardando retorno
-// cliente"), em pausa a pedido do cliente e em pausa interna, com os totais e a parte do tempo
-// do projeto.
+// Tempo parado do projeto, por etapa: dias com o cliente analisando, aguardando a prefeitura (os
+// dois pelas tarefas "Aguardando cliente" / "Aguardando prefeitura"), em pausa a pedido do cliente
+// e em pausa interna, com os totais e a parte do tempo do projeto.
 
-import { Hourglass, Pause, PauseCircle } from 'lucide-react';
-import { stopSummary, type PhaseWait } from '../../lib/clientWait';
+import { Hourglass, Landmark, Pause, PauseCircle, type LucideIcon } from 'lucide-react';
+import { stopSummary, type PhaseWait, type StopRow } from '../../lib/clientWait';
 import type { Project } from '../../lib/types';
 import { cn, today } from '../../lib/utils';
 import { SectionHeader } from '../ui';
 
 const days = (n: number) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
-const COLS = 'grid grid-cols-[minmax(0,1fr)_56px_88px_50px] gap-x-2 sm:grid-cols-[minmax(0,1fr)_130px_130px_130px_80px] sm:gap-x-6';
-/** Valores: à direita no celular (colunas estreitas), à esquerda na tela larga. */
-const VAL = 'max-sm:justify-end max-sm:text-right';
+
+/** Colunas de tempo: com o cliente, prefeitura, pausa do cliente e pausa interna. */
+const KINDS: Array<{ key: keyof Pick<StopRow, 'client' | 'city' | 'clientPause' | 'pause'>; label: string; short: string; Icon: LucideIcon; tone: string; hint: string }> = [
+  { key: 'client', label: 'Com o cliente', short: 'cliente', Icon: Hourglass, tone: 'text-warning-fg', hint: 'Tarefas "Aguardando cliente" (aparece para ele no portal)' },
+  { key: 'city', label: 'Prefeitura', short: 'prefeitura', Icon: Landmark, tone: 'text-info-fg', hint: 'Tarefas "Aguardando prefeitura" (aparece no portal)' },
+  { key: 'clientPause', label: 'Pausa do cliente', short: 'pausa do cliente', Icon: PauseCircle, tone: 'text-warning-fg', hint: 'Pausa a pedido do cliente (aparece para ele no portal)' },
+  { key: 'pause', label: 'Em pausa', short: 'pausa interna', Icon: Pause, tone: 'text-stone-700', hint: 'Pausa interna (só no sistema)' },
+];
+const COLS = 'sm:grid sm:grid-cols-[minmax(0,1fr)_110px_110px_120px_100px_70px] sm:gap-x-5';
 
 export function StopTimePanel({ project, phases }: { project: Project; phases: string[] }) {
   const s = stopSummary(project.client_waits, today(), phases, project);
   if (!s.rows.length) return null;
+  const totals = { client: s.clientDays, city: s.cityDays, clientPause: s.clientPauseDays, pause: s.pauseDays };
   return (
     <section aria-labelledby="tempo-parado" className="panel mt-6" data-stop-time>
       <SectionHeader
@@ -28,18 +35,14 @@ export function StopTimePanel({ project, phases }: { project: Project; phases: s
           </span>
         }
       />
-      <div className={cn(COLS, 'border-t border-hairline py-2 text-[12px] text-faint')}>
+      <div className={cn(COLS, 'hidden border-t border-hairline py-2 text-[12px] text-faint')}>
         <span>Etapa</span>
-        <span className={cn('flex items-center gap-1', VAL)} title="Cliente analisando ou aguardando a resposta dele">
-          <Hourglass className="h-3 w-3 shrink-0 max-sm:hidden" strokeWidth={1.8} /> <span className="whitespace-nowrap"><span className="max-sm:hidden">Com o cliente</span><span className="sm:hidden">Cliente</span></span>
-        </span>
-        <span className={cn('flex items-center gap-1', VAL)} title="Pausa a pedido do cliente (aparece para ele no portal)">
-          <PauseCircle className="h-3 w-3 shrink-0 max-sm:hidden" strokeWidth={1.8} /> <span className="whitespace-nowrap">Pausa <span className="max-sm:hidden">do </span>cliente</span>
-        </span>
-        <span className={cn('flex items-center gap-1', VAL)} title="Pausa interna (só no sistema)">
-          <Pause className="h-3 w-3 shrink-0 max-sm:hidden" strokeWidth={1.8} /> <span className="whitespace-nowrap"><span className="max-sm:hidden">Em pausa</span><span className="sm:hidden">Interna</span></span>
-        </span>
-        <span className="hidden text-right sm:block">Total</span>
+        {KINDS.map((k) => (
+          <span key={k.key} className="flex items-center gap-1 whitespace-nowrap" title={k.hint}>
+            <k.Icon className="h-3 w-3 shrink-0" strokeWidth={1.8} /> {k.label}
+          </span>
+        ))}
+        <span className="text-right">Total</span>
       </div>
       <ul>
         {s.rows.map((r) => (
@@ -48,38 +51,65 @@ export function StopTimePanel({ project, phases }: { project: Project; phases: s
             className={cn(COLS, 'items-baseline border-t border-hairline py-2.5 text-[13.5px]')}
             data-stop-phase={r.phase}
             data-client-days={r.client?.days ?? 0}
+            data-city-days={r.city?.days ?? 0}
             data-client-pause-days={r.clientPause?.days ?? 0}
             data-pause-days={r.pause?.days ?? 0}
           >
-            <span className="min-w-0 truncate text-ink">{r.phase}</span>
-            <Cell w={r.client} tone="text-warning-fg" />
-            <Cell w={r.clientPause} tone="text-warning-fg" />
-            <Cell w={r.pause} tone="text-stone-700" />
+            <span className="flex min-w-0 items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate text-ink">{r.phase}</span>
+              <span className="shrink-0 font-medium tabular text-ink sm:hidden">{days(r.days)}</span>
+            </span>
+            {/* Celular: só os tipos com dias, numa linha abaixo do nome */}
+            <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] sm:hidden">
+              {KINDS.filter((k) => r[k.key]).map((k) => (
+                <span key={k.key} className={cn('inline-flex items-center gap-1 tabular', k.tone)}>
+                  <k.Icon className="h-3 w-3" strokeWidth={1.8} aria-hidden />
+                  {k.short}: {days(r[k.key]!.days)}
+                  {r[k.key]!.open && ' (agora)'}
+                </span>
+              ))}
+            </span>
+            {KINDS.map((k) => (
+              <Cell key={k.key} w={r[k.key]} tone={k.tone} />
+            ))}
             <span className="hidden text-right font-medium tabular text-ink sm:block">{days(r.days)}</span>
           </li>
         ))}
         <li className={cn(COLS, 'items-baseline border-t border-line py-2.5 text-[13.5px] font-semibold')}>
-          <span>Total</span>
-          <span className={cn('tabular text-warning-fg', VAL)}>{days(s.clientDays)}</span>
-          <span className={cn('tabular text-warning-fg', VAL)}>{days(s.clientPauseDays)}</span>
-          <span className={cn('tabular text-stone-700', VAL)}>{days(s.pauseDays)}</span>
+          <span className="flex items-baseline justify-between gap-3">
+            Total
+            <span className="tabular sm:hidden">{days(s.days)}</span>
+          </span>
+          <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] font-medium sm:hidden">
+            {KINDS.filter((k) => totals[k.key] > 0).map((k) => (
+              <span key={k.key} className={cn('tabular', k.tone)}>
+                {k.short}: {days(totals[k.key])}
+              </span>
+            ))}
+          </span>
+          {KINDS.map((k) => (
+            <span key={k.key} className={cn('hidden tabular sm:block', k.tone)}>
+              {days(totals[k.key])}
+            </span>
+          ))}
           <span className="hidden text-right tabular sm:block">{days(s.days)}</span>
         </li>
       </ul>
       <p className="mt-1 text-[12px] text-faint">
-        Dias corridos. O tempo com o cliente e a pausa do cliente aparecem para ele no portal, por etapa; a pausa interna fica só no sistema.
+        Dias corridos. Cliente e prefeitura contam pelas tarefas “Aguardando cliente” e “Aguardando prefeitura”, na etapa de cada tarefa. O tempo com o
+        cliente, na prefeitura e a pausa do cliente aparecem para ele no portal; a pausa interna fica só no sistema.
       </p>
     </section>
   );
 }
 
 function Cell({ w, tone }: { w: PhaseWait | null; tone: string }) {
-  if (!w) return <span className={cn('tabular text-faint', VAL)}>—</span>;
+  if (!w) return <span className="hidden tabular text-faint sm:block">—</span>;
   return (
-    <span className={cn('whitespace-nowrap tabular', tone, VAL)}>
+    <span className={cn('hidden whitespace-nowrap tabular sm:block', tone)}>
       {days(w.days)}
-      {w.times > 1 && <span className="text-[12px] text-faint max-sm:hidden"> · {w.times}x</span>}
-      {w.open && <span className="ml-1.5 rounded-[2px] border border-current px-1 text-[11px] font-medium max-sm:hidden">agora</span>}
+      {w.times > 1 && <span className="text-[12px] text-faint"> · {w.times}x</span>}
+      {w.open && <span className="ml-1.5 rounded-[2px] border border-current px-1 text-[11px] font-medium">agora</span>}
     </span>
   );
 }

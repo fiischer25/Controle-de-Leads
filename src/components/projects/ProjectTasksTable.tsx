@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronRight, Flag, Hourglass, ListChecks, MoreVertical, Plus, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, Flag, Hourglass, Landmark, ListChecks, MoreVertical, Plus, X } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { SWATCHES, TASK_PRIORITY, TASK_STATUS_ORDER } from '../../lib/constants';
@@ -58,6 +58,7 @@ export function ProjectTasksTable({
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   // Tempo que cada etapa ficou com o cliente analisando
   const waits = useMemo(() => waitsByPhase(project.client_waits, t), [project.client_waits, t]);
+  const cityWaits = useMemo(() => waitsByPhase(project.client_waits, t, 'city'), [project.client_waits, t]);
   const [adding, setAdding] = useState<{ phase: string; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const [deletingPhase, setDeletingPhase] = useState<string | null>(null);
@@ -183,9 +184,10 @@ export function ProjectTasksTable({
               <span />
               <span className="flex justify-end">{canDeletePhase(all) && <PhaseMenu phase={phase} onDelete={() => setDeletingPhase(phase)} />}</span>
             </div>
-            {waits[phase] && (
-              <div className="bg-stone-50/60 px-3 pb-2.5 pl-[52px]">
-                <PhaseWaitChip phase={phase} wait={waits[phase]} />
+            {(waits[phase] || cityWaits[phase]) && (
+              <div className="flex flex-wrap gap-1.5 bg-stone-50/60 px-3 pb-2.5 pl-[52px]">
+                {waits[phase] && <PhaseWaitChip phase={phase} wait={waits[phase]} />}
+                {cityWaits[phase] && <PhaseWaitChip phase={phase} wait={cityWaits[phase]} city />}
               </div>
             )}
 
@@ -472,21 +474,27 @@ function DurationCell({ days, label, onChange }: { days: number | null; label: s
 }
 
 /** Etapa que ficou (ou está) com o cliente analisando: há quantos dias ou por quanto tempo. */
-function PhaseWaitChip({ phase, wait }: { phase: string; wait: PhaseWait }) {
-  const text = wait.open
-    ? `Com o cliente ${sinceLabel(wait.openDays)}`
-    : `Cliente analisou por ${waitDaysLabel(wait.days)}${wait.times > 1 ? ` (${wait.times} vezes)` : ''}`;
+function PhaseWaitChip({ phase, wait, city }: { phase: string; wait: PhaseWait; city?: boolean }) {
+  const times = wait.times > 1 ? ` (${wait.times} vezes)` : '';
+  const text = city
+    ? wait.open
+      ? `Na prefeitura ${sinceLabel(wait.openDays)}`
+      : `Prefeitura levou ${waitDaysLabel(wait.days)}${times}`
+    : wait.open
+      ? `Com o cliente ${sinceLabel(wait.openDays)}`
+      : `Cliente analisou por ${waitDaysLabel(wait.days)}${times}`;
+  const Icon = city ? Landmark : Hourglass;
   return (
     <span
-      data-phase-wait={phase}
+      {...(city ? { 'data-phase-city': phase } : { 'data-phase-wait': phase })}
       data-wait-days={wait.days}
       title={wait.open && wait.times > 1 ? `${text} · ${waitDaysLabel(wait.days)} no total nesta etapa` : text}
       className={cn(
         'inline-flex max-w-full items-center gap-1 rounded-sm px-2 py-0.5 text-[11.5px] tabular',
-        wait.open ? 'bg-warning-bg font-medium text-warning-fg' : 'bg-ink/[0.05] text-stone-600',
+        wait.open ? (city ? 'bg-info-bg font-medium text-info-fg' : 'bg-warning-bg font-medium text-warning-fg') : 'bg-ink/[0.05] text-stone-600',
       )}
     >
-      <Hourglass className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden />
+      <Icon className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden />
       <span className="truncate">{text}</span>
     </span>
   );
