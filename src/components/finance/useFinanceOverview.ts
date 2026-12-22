@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { accountBalances, addMonthsKey, monthKey, monthsBack, monthTotals, sum } from '../../lib/finance';
 import { addDays, MONTHS_FULL, today } from '../../lib/utils';
-import type { CashMonth } from './FinanceOverviewParts';
+import type { CashMonth, OfficeCashMonth } from './FinanceOverviewParts';
 import { useFinance } from './useFinance';
 
 /**
@@ -66,6 +66,19 @@ export function useFinanceOverview(flow: { back: number; ahead: number } = { bac
         current: key === month,
       };
     });
+    // Caixa do escritório: o que sobrou de cada mês (entradas − contas do mês) nos 12 meses até o escolhido
+    const officeMonths: OfficeCashMonth[] = monthsBack(month, 12).map((key) => {
+      const [, mm] = key.split('-').map(Number);
+      const own = flowOf(key);
+      return {
+        key,
+        label: MONTHS_FULL[mm - 1].slice(0, 3),
+        value: Math.round((own.in - own.out) * 100) / 100,
+        forecast: key > current,
+        partial: key === current,
+        current: key === month,
+      };
+    });
     const byCategory: Record<string, number> = {};
     for (const e of fin.entries) {
       if (e.kind !== 'despesa' || monthKey(e.due_date) !== month) continue;
@@ -88,6 +101,7 @@ export function useFinanceOverview(flow: { back: number; ahead: number } = { bac
       upcoming,
       ahead: aheadMonths,
       flow: flowMonths,
+      office: officeMonths,
       categories: Object.entries(byCategory).sort((a, b) => b[1] - a[1]),
       overdueIn: total('receita', (d) => d < t),
       overdueOut: total('despesa', (d) => d < t),
