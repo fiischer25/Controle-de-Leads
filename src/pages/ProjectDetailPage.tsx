@@ -18,7 +18,7 @@ import { SaveAsTemplateModal } from '../components/projects/SaveAsTemplateModal'
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useToast } from '../context/ToastContext';
 import { PROJECT_STATUS, PROJECT_STATUS_ORDER } from '../lib/constants';
-import { autoProjectStatus, orderedPhases, projectCurrentPhase, totalMinutes } from '../lib/domain';
+import { autoProjectStatus, orderedPhases, projectCurrentPhase, totalMinutes, isTaskLate } from '../lib/domain';
 import type { Project, ProjectStatus, Task } from '../lib/types';
 import { CONSTRUCTION_STAGE, FINISHED_STAGE, PAUSED_STAGE } from '../components/projects/rail';
 import { CITY_WAIT_STAGE, CLIENT_PAUSE_STAGE, CLIENT_WAIT_STAGE, daysLabel as waitDaysLabel, endListWaits, endWaits, openPause, openWaits, pauseTransition, setPauseKind, sinceLabel, totalWaitDays, waitDays, waitsByPhase } from '../lib/clientWait';
@@ -119,7 +119,7 @@ export default function ProjectDetailPage() {
   const finished = project.status === 'concluido' || project.status === 'cancelado';
   const phases = orderedPhases(tasks);
   const open = tasks.filter((t) => t.status !== 'done');
-  const overdue = open.filter((t) => t.due_date && t.due_date < today());
+  const overdue = open.filter((t) => isTaskLate(t, today()));
   const minutes = summary.minutes;
   const estimated = tasks.reduce((a, t) => a + (t.estimated_hours ?? 0), 0);
   const manager = project.manager_id ? maps.profiles[project.manager_id] : null;
@@ -664,7 +664,7 @@ function TeamTab({ project, tasks }: { project: Project; tasks: Task[] }) {
           user: maps.profiles[id],
           open: mine.filter((t) => t.status !== 'done').length,
           done: mine.filter((t) => t.status === 'done').length,
-          overdue: mine.filter((t) => t.status !== 'done' && t.due_date && t.due_date < today()).length,
+          overdue: mine.filter((t) => isTaskLate(t, today())).length,
           minutes: totalMinutes(entries.filter((e) => e.user_id === id)),
         };
       })

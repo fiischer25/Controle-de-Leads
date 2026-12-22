@@ -57,7 +57,7 @@ interface Task {
   phase: string | null;
   title: string;
   assignee_id: string | null;
-  status: 'todo' | 'doing' | 'meeting' | 'review' | 'paused' | 'done';
+  status: 'todo' | 'doing' | 'meeting' | 'waiting' | 'city' | 'review' | 'paused' | 'done';
   priority: 'baixa' | 'media' | 'alta' | 'urgente';
   start_date: string | null;
   due_date: string | null;
@@ -120,6 +120,8 @@ const STATUS_LABEL: Record<Task['status'], string> = {
   todo: 'a fazer',
   doing: 'em andamento',
   meeting: 'reunião agendada',
+  waiting: 'aguardando cliente',
+  city: 'aguardando prefeitura',
   review: 'em revisão',
   paused: 'pausada',
   done: 'concluída',
@@ -598,7 +600,7 @@ const HANDLERS: Record<string, Handler> = {
       .filter((e) => !who || e.participant_ids.includes(who.id) || e.created_by === who.id)
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
     const tasks = (await ctx.store.list<Task>('tasks', [gte('due_date', start), lte('due_date', end)]))
-      .filter((t) => t.status !== 'done' && (!who || t.assignee_id === who.id));
+      .filter((t) => t.status !== 'done' && t.status !== 'waiting' && t.status !== 'city' && (!who || t.assignee_id === who.id));
     const projects = (await lookup.projectList()).filter(
       (p) => p.due_date && p.due_date >= start && p.due_date <= end && !['concluido', 'cancelado'].includes(p.status) &&
         (!who || p.manager_id === who.id || p.member_ids.includes(who.id)),

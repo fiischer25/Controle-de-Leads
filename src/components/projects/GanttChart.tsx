@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { TASK_STATUS } from '../../lib/constants';
 import { TASK_STATUS_STYLE } from '../../lib/status';
-import { orderedPhases } from '../../lib/domain';
+import { orderedPhases, isTaskLate } from '../../lib/domain';
 import type { Profile, Task } from '../../lib/types';
 import { addDays, byPosition, cn, diffDays, formatDate, MONTHS_FULL, parseDate, today } from '../../lib/utils';
 import { Avatar, EmptyState } from '../ui';
@@ -110,7 +110,7 @@ export function GanttChart({
                   {dated.filter((tk) => (tk.phase || 'Geral') === phase).map((tk) => {
                     const s = tk.start_date ?? tk.due_date!;
                     const e = tk.due_date ?? tk.start_date!;
-                    const late = tk.status !== 'done' && tk.due_date && tk.due_date < t;
+                    const late = isTaskLate(tk, t);
                     return (
                       <div key={tk.id} className="relative h-9">
                         <button

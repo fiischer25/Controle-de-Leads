@@ -4,8 +4,9 @@ import { addDays } from '../../lib/utils';
 /** Faixa de prazo de uma tarefa aberta. */
 export type DueBucket = 'overdue' | 'today' | 'week' | 'later' | 'nodate';
 
-export function dueBucket(t: Pick<Task, 'due_date'>, today: string): DueBucket {
-  if (!t.due_date) return 'nodate';
+export function dueBucket(t: Pick<Task, 'due_date'> & { status?: Task['status'] }, today: string): DueBucket {
+  // Com o cliente ou na prefeitura: o prazo não está com o escritório
+  if (!t.due_date || t.status === 'waiting' || t.status === 'city') return 'nodate';
   if (t.due_date < today) return 'overdue';
   if (t.due_date === today) return 'today';
   return t.due_date <= addDays(today, 7) ? 'week' : 'later';

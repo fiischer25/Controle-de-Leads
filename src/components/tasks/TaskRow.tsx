@@ -2,7 +2,7 @@ import { Clock, Flag, MessageSquare, Paperclip, Timer } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { TASK_STATUS_ORDER } from '../../lib/constants';
-import { totalMinutes } from '../../lib/domain';
+import { totalMinutes, isTaskLate, isTaskSettled } from '../../lib/domain';
 import { PRIORITY_STYLE, TASK_STATUS_STYLE } from '../../lib/status';
 import type { Task, TaskStatus } from '../../lib/types';
 import { cn, formatDateShort, formatMinutes, today } from '../../lib/utils';
@@ -32,7 +32,7 @@ export function TaskRow({
   const minutes = totalMinutes(db.time_entries.filter((e) => e.task_id === task.id));
   const comments = db.task_comments.filter((c) => c.task_id === task.id).length;
   const running = runningEntry?.task_id === task.id;
-  const overdue = !done && !!task.due_date && task.due_date < today();
+  const overdue = isTaskLate(task, today());
   const status = TASK_STATUS_STYLE[task.status];
 
   return (
@@ -88,7 +88,7 @@ export function TaskRow({
         </div>
       )}
       <div className="hidden w-36 shrink-0 sm:block">
-        <DueBadge due={task.due_date} done={done} soonDays={settings.due_soon_days} compact />
+        <DueBadge due={task.due_date} done={isTaskSettled(task)} soonDays={settings.due_soon_days} compact />
       </div>
       <div className="hidden w-36 shrink-0 lg:block">
         <Listbox

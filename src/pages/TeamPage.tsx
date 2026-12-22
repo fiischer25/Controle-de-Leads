@@ -4,7 +4,7 @@ import { KeyRound, Pencil, Plus, ShieldCheck, UserX, UserCheck } from 'lucide-re
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { SWATCHES } from '../lib/constants';
-import { isProjectActive, totalMinutes } from '../lib/domain';
+import { isProjectActive, totalMinutes, isTaskLate } from '../lib/domain';
 import type { ModuleKey, Profile, Role } from '../lib/types';
 import { DEFAULT_PERMISSIONS, MODULES, modulesOf } from '../lib/permissions';
 import { cn, formatMinutes, formatMoney, isValidEmail, maskPhone, startOfWeek, today, toDateKey } from '../lib/utils';
@@ -56,7 +56,7 @@ export default function TeamPage() {
       const entries = db.time_entries.filter((e) => e.user_id === p.id);
       out[p.id] = {
         open: tasks.length,
-        overdue: tasks.filter((x) => x.due_date && x.due_date < t).length,
+        overdue: tasks.filter((x) => isTaskLate(x, t)).length,
         projects: db.projects.filter((pr) => isProjectActive(pr) && (pr.manager_id === p.id || pr.member_ids.includes(p.id))).length,
         week: totalMinutes(entries.filter((e) => toDateKey(new Date(e.started_at)) >= ws)),
         month: totalMinutes(entries.filter((e) => e.started_at.slice(0, 7) === monthStart)),

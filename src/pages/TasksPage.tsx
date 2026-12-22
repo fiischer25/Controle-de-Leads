@@ -4,7 +4,7 @@ import { CheckCircle2, ChevronDown, Plus } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { TASK_PRIORITY, TASK_STATUS_ORDER } from '../lib/constants';
-import { totalMinutes } from '../lib/domain';
+import { totalMinutes, isTaskSettled } from '../lib/domain';
 import { TASK_STATUS_STYLE } from '../lib/status';
 import type { Task, TaskStatus } from '../lib/types';
 import { addDays, cn, diffDays, formatMinutes, matches, startOfWeek, today, toDateKey } from '../lib/utils';
@@ -468,7 +468,7 @@ function TaskBoard({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => v
                         {x.title}
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <DueBadge due={x.due_date} done={x.status === 'done'} soonDays={settings.due_soon_days} compact />
+                        <DueBadge due={x.due_date} done={isTaskSettled(x)} soonDays={settings.due_soon_days} compact />
                         <Avatar user={x.assignee_id ? maps.profiles[x.assignee_id] : null} size="xs" />
                       </div>
                     </article>
