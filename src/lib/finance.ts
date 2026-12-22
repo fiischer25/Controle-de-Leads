@@ -306,3 +306,29 @@ export function entryTitle(e: { kind?: string; description: string }): string {
   if (!m || /^(de|do|da|dos|das|e)\s/i.test(m[1])) return d;
   return m[1].trim();
 }
+
+/**
+ * Ajuste de saldo: o saldo real da conta é diferente do que o sistema calcula. A diferença vira um
+ * lançamento pago: despesa quando o real é menor (ex.: retiradas de pró-labore não lançadas),
+ * receita quando é maior. null = já bate.
+ */
+export function balanceAdjustment(current: number, real: number): { kind: 'despesa' | 'receita'; amount: number } | null {
+  const diff = cents(real) - cents(current);
+  if (diff === 0) return null;
+  return { kind: diff < 0 ? 'despesa' : 'receita', amount: reais(Math.abs(diff)) };
+}
+
+/**
+ * Caixa do escritório: o que sobrou em cada mês (entradas − contas do mês) e o acumulado.
+ * `months` em ordem; `selected` é o último mês que entra nas somas. Devolve a sobra do mês
+ * escolhido, o acumulado no ano dele (de janeiro até ele) e o acumulado de todos os meses até ele.
+ */
+export function officeCashTotals(months: Array<{ key: string; value: number }>, selected: string): { month: number; year: number; total: number } {
+  const upTo = months.filter((m) => m.key <= selected);
+  const add = (list: typeof months) => reais(list.reduce((acc, m) => acc + cents(m.value), 0));
+  return {
+    month: add(upTo.filter((m) => m.key === selected)),
+    year: add(upTo.filter((m) => m.key.slice(0, 4) === selected.slice(0, 4))),
+    total: add(upTo),
+  };
+}

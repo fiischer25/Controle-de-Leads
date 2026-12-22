@@ -11,7 +11,7 @@ import { EntryFormModal } from '../components/finance/EntryFormModal';
 import { FinanceBilling } from '../components/finance/FinanceBilling';
 import { FinancePayroll } from '../components/finance/FinancePayroll';
 import { EntryList } from '../components/finance/EntryList';
-import { CashFlowChart, MonthCards, ReceivablesByMonth } from '../components/finance/FinanceOverviewParts';
+import { CashFlowChart, MonthCards, OfficeCashChart, ReceivablesByMonth } from '../components/finance/FinanceOverviewParts';
 import { ACCOUNT_KIND_LABEL, useFinance } from '../components/finance/useFinance';
 import { FinanceAccounts } from '../components/finance/FinanceAccounts';
 import { FinanceProfitability } from '../components/finance/FinanceProfitability';
@@ -183,7 +183,7 @@ function Overview({ onOpen, onTab }: { onOpen: (e: FinanceEntry) => void; onTab:
       <section aria-labelledby="fluxo">
         <SectionHeader
           id="fluxo"
-          title="Fluxo de caixa"
+          title="Entradas e saídas"
           aside={
             <span className="text-[12.5px] text-faint">
               cada mês: as entradas pagam as contas do mesmo mês · previsto nos próximos · clique num mês para ver
@@ -192,6 +192,17 @@ function Overview({ onOpen, onTab }: { onOpen: (e: FinanceEntry) => void; onTab:
         />
         <div className="rounded-[2px] border border-line bg-surface p-5 shadow-card">
           <CashFlowChart months={data.flow} onSelect={setMonth} />
+        </div>
+      </section>
+
+      <section aria-labelledby="caixa-escritorio">
+        <SectionHeader
+          id="caixa-escritorio"
+          title="Caixa do escritório"
+          aside={<span className="text-[12.5px] text-faint">o que sobrou de cada mês (entradas − contas, com pró-labore) · 12 meses até o escolhido</span>}
+        />
+        <div className="rounded-[2px] border border-line bg-surface p-5 shadow-card">
+          <OfficeCashChart months={data.office} selected={data.month} onSelect={setMonth} />
         </div>
       </section>
 

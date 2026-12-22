@@ -15,7 +15,8 @@ export default async function ({ browser }) {
       await page.locator('nav[aria-label="Navegação principal"]').getByTitle('Financeiro').click();
       await page.getByRole('heading', { level: 1, name: 'Financeiro' }).waitFor();
       await page.getByText('Saldo em contas', { exact: true }).first().waitFor();
-      await page.getByRole('heading', { name: 'Fluxo de caixa' }).waitFor();
+      await page.getByRole('heading', { name: 'Entradas e saídas' }).waitFor();
+      await page.getByRole('heading', { name: 'Caixa do escritório' }).waitFor();
       await page.getByRole('heading', { name: 'Vencidos e próximos 30 dias' }).waitFor();
     },
     page,
