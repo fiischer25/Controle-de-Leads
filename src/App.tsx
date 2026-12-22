@@ -22,6 +22,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
 const FinancePage = lazy(() => import('./pages/FinancePage'));
 const FinanceReportPage = lazy(() => import('./pages/FinanceReportPage'));
+const FinanceAnnualReportPage = lazy(() => import('./pages/FinanceAnnualReportPage'));
 const TeamPage = lazy(() => import('./pages/TeamPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
@@ -64,6 +65,7 @@ function AuthenticatedApp() {
       <Routes>
         {/* Relatório para impressão: fora do layout (sem menu) */}
         <Route path="financeiro/relatorio" element={<RequireModule module="financeiro"><FinanceReportPage /></RequireModule>} />
+        <Route path="financeiro/relatorio-anual" element={<RequireModule module="financeiro"><FinanceAnnualReportPage /></RequireModule>} />
         <Route element={<AppLayout />}>
           <Route index element={<Home />} />
           <Route path="meu-painel" element={<HomePage />} />

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
+import { ArrowLeft, BarChart3, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { accountBalances, addMonthsKey, entryStatus, monthKey, monthTotals, sum, entryTitle } from '../lib/finance';
 import type { FinanceEntry } from '../lib/types';
@@ -120,6 +120,9 @@ export default function FinanceReportPage() {
             </IconButton>
           </div>
           <div className="flex-1" />
+          <Link to={`/financeiro/relatorio-anual?ano=${month.slice(0, 4)}`} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
+            <BarChart3 className="h-4 w-4" /> Relatório anual
+          </Link>
           <Checkbox checked={detailed} onChange={setDetailed} label={<span className="text-[13px]">Incluir lista de lançamentos</span>} />
           <Button variant="primary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
             Imprimir / salvar PDF

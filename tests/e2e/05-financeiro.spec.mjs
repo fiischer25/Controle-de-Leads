@@ -95,7 +95,7 @@ export default async function ({ browser }) {
       const chosen = await page.locator('[data-month-picker]').getAttribute('data-month-picker');
       await page.getByRole('tab', { name: 'Lançamentos' }).click();
       eq(await page.locator('[data-month-picker]').getAttribute('data-month-picker'), chosen, 'mês nos lançamentos');
-      await page.getByRole('button', { name: 'Relatório' }).click();
+      await page.getByRole('button', { name: 'Relatório', exact: true }).click();
       await page.waitForURL(new RegExp(`/financeiro/relatorio\\?mes=${chosen}`));
       await page.goto(BASE + '/financeiro');
       eq(await page.locator('[data-month-picker]').getAttribute('data-month-picker'), cur, 'sem ?mes volta ao mês atual');
@@ -324,7 +324,7 @@ export default async function ({ browser }) {
     'relatório mensal gera PDF',
     async () => {
       await page.goto(BASE + '/financeiro');
-      await page.getByRole('button', { name: 'Relatório' }).click();
+      await page.getByRole('button', { name: 'Relatório', exact: true }).click();
       await page.getByRole('heading', { name: 'Relatório financeiro' }).waitFor();
       // Relatório na mesma regra: entradas, contas e sobra do próprio mês
       const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
