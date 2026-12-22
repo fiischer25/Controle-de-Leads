@@ -1,7 +1,7 @@
 import { FixReceiptDates } from '../components/finance/FixReceiptDates';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Download, FileText, Plus, Upload } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Download, FileText, Plus, Upload } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { entryDate, monthKey, monthLabel, monthsWithEntries, sum, entryTitle } from '../lib/finance';
 import type { FinanceEntry, FinanceKind } from '../lib/types';
@@ -80,6 +80,14 @@ export default function FinancePage() {
           <div className="flex items-center gap-2">
             <Button variant="accent" icon={<FileText className="h-4 w-4" strokeWidth={1.6} />} onClick={() => navigate(`/financeiro/relatorio${params.get('mes') ? `?mes=${params.get('mes')}` : ''}`)}>
               Relatório
+            </Button>
+            <Button
+              variant="accent"
+              icon={<BarChart3 className="h-4 w-4" strokeWidth={1.6} />}
+              onClick={() => navigate(`/financeiro/relatorio-anual?ano=${(params.get('mes') ?? today()).slice(0, 4)}`)}
+              className="max-xl:hidden"
+            >
+              Relatório anual
             </Button>
             <Button variant="ghost" icon={<ArrowLeftRight className="h-4 w-4" strokeWidth={1.6} />} onClick={() => setEditing({ kind: 'transferencia' })} className="max-md:hidden">
               Transferência
@@ -199,7 +207,14 @@ function Overview({ onOpen, onTab }: { onOpen: (e: FinanceEntry) => void; onTab:
         <SectionHeader
           id="caixa-escritorio"
           title="Caixa do escritório"
-          aside={<span className="text-[12.5px] text-faint">o que sobrou de cada mês (entradas − contas, com pró-labore) · 12 meses até o escolhido</span>}
+          aside={
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-faint">
+              o que sobrou de cada mês (entradas − contas, com pró-labore) · 12 meses até o escolhido
+              <ActionLink to={`/financeiro/relatorio-anual?ano=${data.month.slice(0, 4)}`} muted>
+                Relatório anual
+              </ActionLink>
+            </span>
+          }
         />
         <div className="rounded-[2px] border border-line bg-surface p-5 shadow-card">
           <OfficeCashChart months={data.office} selected={data.month} onSelect={setMonth} />

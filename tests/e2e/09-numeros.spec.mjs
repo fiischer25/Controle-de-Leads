@@ -65,7 +65,7 @@ export default async function ({ browser }) {
     pages = [
       '/', '/meu-painel', '/projetos', `/projetos/${p.id}`, `/projetos/${p.id}?aba=financeiro`, '/tarefas', '/tarefas?aba=atencao',
       '/oportunidades', '/clientes', `/clientes/${c.id}`, '/financeiro', '/financeiro?aba=lancamentos', '/financeiro?aba=contas',
-      '/financeiro?aba=rentabilidade', '/financeiro?aba=categorias', '/financeiro/relatorio', '/relatorios', '/equipe',
+      '/financeiro?aba=rentabilidade', '/financeiro?aba=categorias', '/financeiro/relatorio', '/financeiro/relatorio-anual', '/relatorios', '/equipe',
     ];
   }, page);
 
