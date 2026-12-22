@@ -308,14 +308,11 @@ export function entryTitle(e: { kind?: string; description: string }): string {
 }
 
 /**
- * Ajuste de saldo: o saldo real da conta é diferente do que o sistema calcula. A diferença vira um
- * lançamento pago: despesa quando o real é menor (ex.: retiradas de pró-labore não lançadas),
- * receita quando é maior. null = já bate.
+ * Ajuste forçado do saldo de uma conta: devolve o novo saldo inicial para que o saldo de hoje
+ * fique igual ao real, sem criar lançamento (não entra em entradas, saídas nem relatórios).
  */
-export function balanceAdjustment(current: number, real: number): { kind: 'despesa' | 'receita'; amount: number } | null {
-  const diff = cents(real) - cents(current);
-  if (diff === 0) return null;
-  return { kind: diff < 0 ? 'despesa' : 'receita', amount: reais(Math.abs(diff)) };
+export function forcedOpeningBalance(opening: number, current: number, real: number): number {
+  return reais(cents(opening) + cents(real) - cents(current));
 }
 
 /**

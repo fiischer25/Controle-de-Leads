@@ -1,4 +1,4 @@
-// Ajuste de saldo e caixa do escritório (src/lib/finance.ts → balanceAdjustment, officeCashTotals).
+// Ajuste forçado de saldo e caixa do escritório (src/lib/finance.ts → forcedOpeningBalance, officeCashTotals).
 // Rodar: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,19 +10,14 @@ import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'airos-cash-'));
 const out = join(dir, 'finance.mjs');
 await build({ entryPoints: [new URL('../../src/lib/finance.ts', import.meta.url).pathname], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
-const { balanceAdjustment, officeCashTotals } = await import(out);
+const { forcedOpeningBalance, officeCashTotals } = await import(out);
 rmSync(dir, { recursive: true, force: true });
 
-test('ajuste de saldo: sistema acima do real vira uma saída (pró-labore)', () => {
-  assert.deepEqual(balanceAdjustment(52340.55, 40000), { kind: 'despesa', amount: 12340.55 });
-});
-
-test('ajuste de saldo: sistema abaixo do real vira uma entrada', () => {
-  assert.deepEqual(balanceAdjustment(38000.1, 40000), { kind: 'receita', amount: 1999.9 });
-});
-
-test('ajuste de saldo: igual (até os centavos) não lança nada', () => {
-  assert.equal(balanceAdjustment(40000.001, 40000), null);
+test('ajuste forçado: o saldo inicial muda pela diferença entre o real e o do sistema', () => {
+  // Sistema mostra 52.340,55 com saldo inicial 10.000; real 40.000 → saldo inicial −2.340,55
+  assert.equal(forcedOpeningBalance(10000, 52340.55, 40000), -2340.55);
+  assert.equal(forcedOpeningBalance(0, 38000.1, 40000), 1999.9);
+  assert.equal(forcedOpeningBalance(500, 40000, 40000), 500);
 });
 
 const months = [

@@ -4,10 +4,9 @@ import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { SWATCHES } from '../../lib/constants';
 import type { FinanceAccount, FinanceAccountKind } from '../../lib/types';
-import { cn, formatDate, formatMoney, today } from '../../lib/utils';
-import { balanceAdjustment } from '../../lib/finance';
-import { SALARY_CATEGORY } from '../../lib/payroll';
-import { Badge, Button, ConfirmDialog, Field, Input, Modal, Segmented, Select, Switch } from '../ui';
+import { cn, formatMoney } from '../../lib/utils';
+import { forcedOpeningBalance } from '../../lib/finance';
+import { Badge, Button, ConfirmDialog, Field, Input, Modal, Select, Switch } from '../ui';
 import { MoneyInput } from './MoneyInput';
 import { ACCOUNT_KIND_LABEL, useFinance } from './useFinance';
 
@@ -186,63 +185,31 @@ function AccountModal({ account, usedCount, onClose }: { account?: FinanceAccoun
 }
 
 /**
- * Ajustar saldo: informa o saldo real de uma conta; a diferença vira um lançamento pago (ex.:
- * retiradas de pró-labore que não foram lançadas), e o saldo passa a bater.
+ * Ajustar saldo (forçado): informa o saldo real de uma conta e o sistema corrige o saldo inicial
+ * dela. Não cria lançamento: a diferença (ex.: retiradas de meses passados que não foram lançadas)
+ * não aparece em entradas, saídas, gráficos nem relatórios. Só o saldo da conta muda.
  */
 function AdjustBalanceModal({ onClose }: { onClose: () => void }) {
   const fin = useFinance();
-  const { db, me } = useData();
   const toast = useToast();
   const active = fin.accounts.filter((a) => a.active);
-  const [accountId, setAccountId] = useState(active[0]?.id ?? '');
+  // Padrão: o Nubank (conta, não o cartão); senão a primeira conta que não é cartão
+  const preferred =
+    active.find((a) => a.kind !== 'cartao' && /nubank/i.test(a.name)) ?? active.find((a) => a.kind !== 'cartao') ?? active[0];
+  const [accountId, setAccountId] = useState(preferred?.id ?? '');
+  const account = fin.accountMap[accountId];
   const current = fin.balances[accountId] ?? 0;
-  const others = Math.round((fin.totalBalance - current) * 100) / 100;
-  // O que se informa: o total de todas as contas (o "Saldo em contas") ou só o saldo desta conta
-  const [mode, setMode] = useState<'total' | 'conta'>('total');
-  const [typed, setTyped] = useState<number | null>(null);
-  const real = typed == null ? null : mode === 'total' ? Math.round((typed - others) * 100) / 100 : typed;
-  const salary = fin.categories.find((c) => c.kind === 'despesa' && SALARY_CATEGORY.test(c.name));
-  const people = db.profiles.filter((p) => p.active);
-  const [memberId, setMemberId] = useState(me.id);
-  const [date, setDate] = useState(today());
-  const member = people.find((p) => p.id === memberId);
-  const [description, setDescription] = useState('');
+  const [real, setReal] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const adj = real == null ? null : balanceAdjustment(current, real);
-  const outflow = adj?.kind === 'despesa';
-  const autoText = outflow ? `Pró-labore ${member?.name.split(' ')[0] ?? ''} (ajuste de saldo)`.replace('  ', ' ') : 'Ajuste de saldo';
+  const diff = real == null ? 0 : Math.round((real - current) * 100) / 100;
+  const opening = account && real != null ? forcedOpeningBalance(account.opening_balance || 0, current, real) : null;
 
   const save = async () => {
-    if (!adj || !accountId) return;
+    if (!account || real == null || diff === 0) return;
     setBusy(true);
     try {
-      await fin.createEntries(
-        {
-          kind: adj.kind,
-          description: description.trim() || autoText,
-          amount: adj.amount,
-          due_date: date,
-          paid_at: date,
-          account_id: accountId,
-          to_account_id: null,
-          category_id: outflow ? (salary?.id ?? null) : null,
-          client_id: null,
-          project_id: null,
-          document: null,
-          notes:
-            mode === 'total' && active.length > 1
-              ? `Ajuste de saldo: o total em contas no sistema era ${formatMoney(fin.totalBalance)} e o real era ${formatMoney(typed!)}.`
-              : `Ajuste de saldo: o sistema mostrava ${formatMoney(current)} e o saldo real era ${formatMoney(real!)}.`,
-          ...(outflow && memberId ? { member_id: memberId } : {}),
-        },
-        'unica',
-        1,
-      );
-      toast.success(
-        mode === 'total' && active.length > 1
-          ? `Saldo ajustado: ${formatMoney(typed!)} em contas.`
-          : `Saldo ajustado: ${formatMoney(real!)} em ${fin.accountMap[accountId]?.name ?? 'conta'}.`,
-      );
+      await fin.saveAccount({ id: account.id, name: account.name, kind: account.kind, opening_balance: opening! });
+      toast.success(`Saldo de ${account.name} ajustado para ${formatMoney(real)}.`);
       onClose();
     } catch (e) {
       toast.error(e);
@@ -254,31 +221,19 @@ function AdjustBalanceModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       title="Ajustar saldo"
-      subtitle="Informe o saldo real que está no banco. A diferença vira um lançamento pago e o saldo passa a bater."
+      subtitle="Ajuste forçado: a conta passa a mostrar o saldo real. Não vira lançamento, então não aparece em entradas, saídas nem relatórios."
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" loading={busy} disabled={!adj} onClick={save}>
-            Lançar ajuste
+          <Button variant="primary" loading={busy} disabled={real == null || diff === 0} onClick={save}>
+            Ajustar saldo
           </Button>
         </>
       }
     >
       <div className="grid gap-4 sm:grid-cols-2" data-adjust-balance>
-        {active.length > 1 && (
-          <Field label="Você sabe" className="sm:col-span-2">
-            <Segmented
-              options={[
-                { id: 'total', label: 'O total em contas' },
-                { id: 'conta', label: 'O saldo de uma conta' },
-              ]}
-              value={mode}
-              onChange={setMode}
-            />
-          </Field>
-        )}
-        <Field label={mode === 'total' && active.length > 1 ? 'Lançar a diferença na conta' : 'Conta'}>
+        <Field label="Conta">
           <Select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Conta do ajuste">
             {active.map((a) => (
               <option key={a.id} value={a.id}>
@@ -287,50 +242,18 @@ function AdjustBalanceModal({ onClose }: { onClose: () => void }) {
             ))}
           </Select>
         </Field>
-        <Field
-          label={mode === 'total' ? 'Saldo real em contas hoje' : 'Saldo real da conta hoje'}
-          hint={mode === 'total' ? `No sistema: ${formatMoney(fin.totalBalance)} (todas as contas)` : `No sistema: ${formatMoney(current)}`}
-        >
-          <MoneyInput
-            value={typed}
-            onChange={setTyped}
-            allowNegative
-            aria-label={mode === 'total' ? 'Saldo real em contas' : 'Saldo real da conta'}
-          />
+        <Field label="Saldo real hoje" hint={`No sistema: ${formatMoney(current)}`}>
+          <MoneyInput value={real} onChange={setReal} allowNegative aria-label="Saldo real da conta" />
         </Field>
-        {adj && (
-          <div className="rounded-[2px] border border-line bg-subtle px-4 py-3 text-[13px] sm:col-span-2" data-adjust-diff={adj.kind}>
-            Diferença de <b className="tabular">{formatMoney(adj.amount)}</b>{' '}
-            {outflow ? 'a menos: vira uma despesa paga (pró-labore).' : 'a mais: vira uma receita paga.'}
+        {real != null && diff !== 0 && (
+          <div className="rounded-[2px] border border-line bg-subtle px-4 py-3 text-[13px] sm:col-span-2" data-adjust-diff>
+            {account?.name} passa de <b className="tabular">{formatMoney(current)}</b> para <b className="tabular">{formatMoney(real)}</b> (
+            {diff < 0 ? '−' : '+'}
+            {formatMoney(Math.abs(diff))}).
             <span className="mt-1 block text-faint">
-              Saldo em contas fica <b className="tabular text-ink">{formatMoney(Math.round((others + real!) * 100) / 100)}</b>
-              {active.length > 1 && <> · {fin.accountMap[accountId]?.name} fica {formatMoney(real!)}</>}.
+              O saldo inicial da conta muda de {formatMoney(account?.opening_balance ?? 0)} para {formatMoney(opening ?? 0)}. Nenhum lançamento é criado.
             </span>
           </div>
-        )}
-        {outflow && (
-          <Field label="Pró-labore de">
-            <Select value={memberId} onChange={(e) => setMemberId(e.target.value)} aria-label="Pessoa do pró-labore">
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-        {adj && (
-          <Field label="Data do lançamento" hint={`Entra nas contas de ${formatDate(date).slice(3)}`}>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value || today())} aria-label="Data do ajuste" />
-          </Field>
-        )}
-        {adj && (
-          <Field label="Descrição" className="sm:col-span-2">
-            <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={autoText} aria-label="Descrição do ajuste" />
-          </Field>
-        )}
-        {outflow && !salary && (
-          <p className="text-[12.5px] text-warning-fg sm:col-span-2">Não há categoria de pró-labore: o lançamento fica sem categoria.</p>
         )}
       </div>
     </Modal>
