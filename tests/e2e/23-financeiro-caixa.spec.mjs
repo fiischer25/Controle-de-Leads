@@ -10,8 +10,6 @@ export default async function ({ browser }) {
     'sem o aviso "O banco de dados precisa de atualização" no topo',
     async () => {
       await setupAdmin(page);
-      // Saldo do sistema acima do real (retiradas que não foram lançadas): +60.000 na primeira conta
-      await patchTable(page, 'finance_accounts', `const a = rows.find((x) => x.active); a.opening_balance = (a.opening_balance || 0) + 60000;`);
       await page.goto(BASE + '/financeiro');
       await page.getByRole('heading', { name: 'Entradas e saídas' }).waitFor();
       eq(await page.getByText(/banco de dados precisa/i).count(), 0, 'aviso do banco no topo');
@@ -20,35 +18,37 @@ export default async function ({ browser }) {
   );
 
   await s.step(
-    'Ajustar saldo: informando 40.000 de total, o saldo em contas fica 40.000 e a diferença vira pró-labore do Matheus',
+    'Ajustar saldo (forçado): Nubank fica em 40.000 sem criar lançamento nem mexer em entradas e saídas',
     async () => {
-      const before = (await ls(page, 'finance_entries')).length;
+      // Uma conta Nubank (conta corrente) além do cartão Nubank do demo
+      await patchTable(
+        page,
+        'finance_accounts',
+        `rows.push({ id: 'acc-nubank', name: 'Nubank PJ', kind: 'banco', opening_balance: 75000, color: '#7c3aed', active: true, position: 99, created_at: new Date().toISOString() });`,
+      );
+      await page.goto(BASE + '/financeiro');
+      const flow = async () => page.locator('[data-flow-month]').allInnerTexts();
+      const office = async () => page.locator('[data-office-tile]').allInnerTexts();
+      const flowBefore = await flow();
+      const officeBefore = await office();
+      const before = await ls(page, 'finance_entries');
       await page.goto(BASE + '/financeiro?aba=contas');
       await page.getByRole('button', { name: 'Ajustar saldo' }).click();
       const d = page.getByRole('dialog', { name: 'Ajustar saldo' });
-      // Padrão: informa o total em contas (o "Saldo em contas" da Visão geral)
-      eq(await d.getByRole('radio', { name: 'O total em contas' }).getAttribute('aria-checked'), 'true', 'modo total');
-      await d.getByLabel('Saldo real em contas').fill('4000000');
-      await d.locator('[data-adjust-diff="despesa"]').getByText('R$ 40.000,00').waitFor();
-      // Já vem com quem está usando (Matheus); escolhe de novo pela lista
-      await d.getByLabel('Pessoa do pró-labore').click();
-      await page.getByRole('option', { name: 'Matheus Fischer', exact: true }).click();
-      eq(await d.getByLabel('Descrição do ajuste').getAttribute('placeholder'), 'Pró-labore Matheus (ajuste de saldo)', 'descrição sugerida');
-      await d.getByRole('button', { name: 'Lançar ajuste' }).click();
+      // Já vem no Nubank (a conta, não o cartão)
+      ok((await d.getByLabel('Conta do ajuste').innerText()).includes('Nubank PJ'), 'conta padrão Nubank');
+      await d.getByText('No sistema: R$ 75.000,00').waitFor();
+      await d.getByLabel('Saldo real da conta').fill('4000000');
+      await d.locator('[data-adjust-diff]').getByText('Nenhum lançamento é criado', { exact: false }).waitFor();
+      await d.getByRole('button', { name: 'Ajustar saldo' }).click();
       await d.waitFor({ state: 'detached' });
-      const entries = await ls(page, 'finance_entries');
-      eq(entries.length, before + 1, 'um lançamento de ajuste');
-      const adj = entries.find((e) => /^Ajuste de saldo/.test(e.notes ?? ''));
-      ok(adj?.paid_at, 'ajuste pago');
-      eq(adj.kind, 'despesa', 'tipo');
-      const me = (await ls(page, 'profiles')).find((p) => p.name === 'Matheus Fischer');
-      eq(adj.member_id, me.id, 'pró-labore do Matheus');
-      eq(adj.description, 'Pró-labore Matheus (ajuste de saldo)', 'descrição');
-      const cats = await ls(page, 'finance_categories');
-      ok(/pró-labore|pro-labore|salári|folha/i.test(cats.find((c) => c.id === adj.category_id)?.name ?? ''), 'categoria de pró-labore');
+      eq(JSON.stringify(await ls(page, 'finance_entries')), JSON.stringify(before), 'lançamentos sem mudança');
+      eq((await ls(page, 'finance_accounts')).find((a) => a.id === 'acc-nubank').opening_balance, 40000, 'saldo inicial');
+      await page.getByText('R$ 40.000,00', { exact: true }).first().waitFor();
+      // Entradas e saídas e o caixa do escritório continuam iguais
       await page.goto(BASE + '/financeiro');
-      const kpi = page.locator('[data-month-cards] .metric-tile').filter({ hasText: 'Saldo em contas' });
-      await kpi.getByText('R$ 40.000', { exact: false }).first().waitFor();
+      eq(JSON.stringify(await flow()), JSON.stringify(flowBefore), 'entradas e saídas');
+      eq(JSON.stringify(await office()), JSON.stringify(officeBefore), 'caixa do escritório');
     },
     page,
   );
