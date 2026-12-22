@@ -1,4 +1,4 @@
-import { isProjectActive } from '../../lib/domain';
+import { isProjectActive, isTaskSettled } from '../../lib/domain';
 import type { Profile, Project, Task } from '../../lib/types';
 import { byPosition, diffDays, formatDateShort, today } from '../../lib/utils';
 import type { ProjectSummary } from './useProjectSummaries';
@@ -26,8 +26,10 @@ export interface ProjectFactsData {
 /** Resumo do projeto para a lista: responsável, tarefas, próxima entrega e alertas de prazo. */
 export function projectFacts(s: ProjectSummary, profiles: Record<string, Profile>, today: string, active: boolean): ProjectFactsData {
   const open = s.tasks.filter((t) => t.status !== 'done');
-  const dated = open.filter((t) => t.due_date).sort((a, b) => a.due_date!.localeCompare(b.due_date!) || byPosition(a, b));
-  const nextTask = dated[0] ?? [...open].sort(byPosition)[0] ?? null;
+  // Próximo prazo: só o que está com o escritório (com o cliente ou na prefeitura não conta)
+  const pending = open.filter((t) => !isTaskSettled(t));
+  const dated = pending.filter((t) => t.due_date).sort((a, b) => a.due_date!.localeCompare(b.due_date!) || byPosition(a, b));
+  const nextTask = dated[0] ?? [...pending].sort(byPosition)[0] ?? null;
   const person = (id: string | null) => (id ? (profiles[id] ?? null) : null);
   const alerts = active
     ? dated

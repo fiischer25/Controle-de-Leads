@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { useProjectSummaries, type ProjectSummary } from '../projects/useProjectSummaries';
 import { projectRail, templatePhasesByType } from '../projects/rail';
-import { isProjectActive, totalMinutes } from '../../lib/domain';
+import { isProjectActive, totalMinutes, isTaskLate } from '../../lib/domain';
 import { funnelOrder, stageColor } from '../../lib/status';
 import type { Lead, LeadStage, Profile, Task } from '../../lib/types';
 import {
@@ -311,7 +311,7 @@ export function useHomeData(scope: 'me' | 'office' = 'me') {
       activeProjects: activeSummaries.length,
       overdueProjects: activeSummaries.filter((s) => s.deadline === 'overdue').length,
       dueSoon: activeSummaries.filter((s) => s.deadline === 'soon' || s.deadline === 'today').length,
-      overdueTasks: openTasks.filter((x) => x.due_date && x.due_date < t).length,
+      overdueTasks: openTasks.filter((x) => isTaskLate(x, t)).length,
       openLeads: openLeads.length,
       conversion: won90 + lost90 ? Math.round((won90 / (won90 + lost90)) * 100) : null,
       won90,

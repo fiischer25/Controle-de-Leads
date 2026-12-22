@@ -3,7 +3,7 @@ import { CalendarDays, ChevronDown, ChevronRight, Flag, Hourglass, Landmark, Lis
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { SWATCHES, TASK_PRIORITY, TASK_STATUS_ORDER } from '../../lib/constants';
-import { durationDays, datesForDuration, entryMinutes } from '../../lib/domain';
+import { durationDays, datesForDuration, entryMinutes, isTaskLate } from '../../lib/domain';
 import { TASK_STATUS_STYLE } from '../../lib/status';
 import type { Project, Task, TaskStatus } from '../../lib/types';
 import { byPosition, cn, formatDateShort, formatMinutes, formatNumber, today } from '../../lib/utils';
@@ -109,7 +109,7 @@ export function ProjectTasksTable({
     if (next.due_date && task.start_date && next.due_date < task.start_date) next.start_date = next.due_date;
     return updateTask(task.id, next).catch(toast.error);
   };
-  const dateCls = (task: Task) => (task.status !== 'done' && task.due_date && task.due_date < t ? 'text-danger-fg' : 'text-stone-600');
+  const dateCls = (task: Task) => (isTaskLate(task, t) ? 'text-danger-fg' : 'text-stone-600');
 
   return (
     <div className={cn('overflow-hidden bg-surface', !bare && 'rounded-[2px] border border-line shadow-card')}>

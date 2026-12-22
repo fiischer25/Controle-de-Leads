@@ -185,9 +185,10 @@ export function buildDigest(opts: { me: AlertProfile; data: AlertData; settings:
   const wantProjects = settings.wa_alerts_projects !== false;
   const wantLeads = settings.wa_alerts_leads !== false && hasModule(me, 'comercial');
 
-  // Tarefas abertas (avulsas ou de projetos ativos)
+  // Tarefas abertas (avulsas ou de projetos ativos). Com o cliente ou na prefeitura ("Aguardando
+  // cliente", "Aguardando prefeitura") já foram entregues pelo escritório: sem alerta de prazo.
   const openTasks = data.tasks.filter((t) => {
-    if (t.status === 'done') return false;
+    if (t.status === 'done' || t.status === 'waiting' || t.status === 'city') return false;
     if (!t.project_id) return true;
     const p = projects.get(t.project_id);
     return !!p && ACTIVE.has(p.status);

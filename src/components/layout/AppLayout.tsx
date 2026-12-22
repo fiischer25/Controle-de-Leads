@@ -33,7 +33,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useBranding } from '../../context/BrandingContext';
 import { useToast } from '../../context/ToastContext';
-import { isProjectActive } from '../../lib/domain';
+import { isProjectActive, isTaskSettled } from '../../lib/domain';
 import { useTheme, type ThemePref } from '../../lib/theme';
 import { cn, formatRelative, today } from '../../lib/utils';
 import { Avatar, IconButton, MenuItem, Popover, Segmented, Sheet } from '../ui';
@@ -124,7 +124,7 @@ export function AppLayout() {
   const myOpenTasks = useMemo(
     () =>
       db.tasks.filter((x) => {
-        if (x.assignee_id !== me.id || x.status === 'done') return false;
+        if (x.assignee_id !== me.id || isTaskSettled(x)) return false;
         const p = x.project_id ? db.projects.find((pr) => pr.id === x.project_id) : null;
         return !p || isProjectActive(p);
       }).length,

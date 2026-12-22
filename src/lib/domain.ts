@@ -124,6 +124,19 @@ export function totalMinutes(entries: TimeEntry[], now = Date.now()): number {
   return entries.reduce((acc, e) => acc + entryMinutes(e, now), 0);
 }
 
+/**
+ * Tarefa entregue pelo escritório: concluída, ou com o cliente / na prefeitura ("Aguardando
+ * cliente", "Aguardando prefeitura"). Não tem prazo vencido, não gera alerta nem conta como atrasada.
+ */
+export function isTaskSettled(t: Pick<Task, 'status'>): boolean {
+  return t.status === 'done' || t.status === 'waiting' || t.status === 'city';
+}
+
+/** Tarefa atrasada: prazo antes de hoje e ainda com o escritório. */
+export function isTaskLate(t: Pick<Task, 'status' | 'due_date'>, today: string): boolean {
+  return !isTaskSettled(t) && !!t.due_date && t.due_date < today;
+}
+
 export function isTaskOpen(t: Task): boolean {
   return t.status !== 'done';
 }

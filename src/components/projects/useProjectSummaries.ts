@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useData } from '../../context/DataContext';
-import { projectCurrentPhase, projectProgress, totalMinutes } from '../../lib/domain';
+import { projectCurrentPhase, projectProgress, totalMinutes, isTaskLate } from '../../lib/domain';
 import type { Client, Profile, Project, ProjectType, Task } from '../../lib/types';
 import { deadlineState, today, type DeadlineState } from '../../lib/utils';
 
@@ -44,7 +44,7 @@ export function useProjectSummaries(): ProjectSummary[] {
         progress: project.status === 'concluido' ? 100 : projectProgress(tasks),
         phase: projectCurrentPhase(project, tasks),
         openTasks: open.length,
-        overdueTasks: open.filter((x) => x.due_date && x.due_date < t).length,
+        overdueTasks: open.filter((x) => isTaskLate(x, t)).length,
         people: [...ids].map((id) => maps.profiles[id]).filter(Boolean),
         deadline: deadlineState(project.due_date, finished, settings.due_soon_days),
         minutes: tasks.reduce((acc, x) => acc + (minutesByTask[x.id] ?? 0), 0),

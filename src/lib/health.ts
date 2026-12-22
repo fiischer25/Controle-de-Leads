@@ -5,7 +5,7 @@
 // geral, a média das áreas (75+ saudável, 50+ atenção). Com algum crítico, a situação não passa
 // de atenção. Indicador sem dados suficientes fica de fora da conta.
 
-import { entryMinutes, isProjectActive } from './domain';
+import { entryMinutes, isProjectActive, isTaskSettled } from './domain';
 import { accountBalances, addMonthsKey, monthKey, monthTotals, projectFinance, sum } from './finance';
 import type {
   Client,
@@ -318,7 +318,8 @@ export function officeHealth(input: HealthInput): OfficeHealth {
     });
   }
 
-  const openTasks = input.tasks.filter((x) => x.status !== 'done' && x.due_date);
+  // Com o cliente ou na prefeitura não conta como atraso do escritório
+  const openTasks = input.tasks.filter((x) => !isTaskSettled(x) && x.due_date);
   if (openTasks.length) {
     const late = openTasks.filter((x) => x.due_date! < t);
     const share = late.length / openTasks.length;

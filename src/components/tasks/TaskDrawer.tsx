@@ -4,7 +4,7 @@ import { Play, Plus, Square, Trash2, X } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { TASK_PRIORITY, TASK_PRIORITY_ORDER, TASK_STATUS, TASK_STATUS_ORDER } from '../../lib/constants';
-import { durationDays, datesForDuration, entryMinutes, totalMinutes } from '../../lib/domain';
+import { durationDays, datesForDuration, entryMinutes, totalMinutes, isTaskSettled } from '../../lib/domain';
 import type { Task, TaskPriority } from '../../lib/types';
 import { cn, formatClock, formatDate, formatDateTime, formatMinutes, formatRelative, today, toDateKey, uid } from '../../lib/utils';
 import { TaskFiles } from './TaskFiles';
@@ -133,7 +133,7 @@ export function TaskDrawer({ taskId, onClose }: { taskId: string; onClose: () =>
         <section className="border-t border-hairline-surface py-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-[12.5px] text-faint">Detalhes</h3>
-            <DueBadge due={task.due_date} done={task.status === 'done'} soonDays={settings.due_soon_days} />
+            <DueBadge due={task.due_date} done={isTaskSettled(task)} soonDays={settings.due_soon_days} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Responsável">

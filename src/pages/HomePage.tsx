@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Plus } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { openCreate } from '../lib/create';
-import { isProjectActive, totalMinutes } from '../lib/domain';
+import { isProjectActive, totalMinutes, isTaskSettled } from '../lib/domain';
 import { TASK_PRIORITY } from '../lib/constants';
 import type { Task } from '../lib/types';
 import { addDays, cn, formatCurrency, formatDateShort, formatMinutes, startOfWeek, today, toDateKey } from '../lib/utils';
@@ -63,7 +63,8 @@ export default function HomePage() {
       (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || TASK_PRIORITY[b.priority].weight - TASK_PRIORITY[a.priority].weight;
     const open = db.tasks
       .filter((x) => {
-        if (x.assignee_id !== me.id || x.status === 'done') return false;
+        // Com o cliente ou na prefeitura: já foi entregue pelo escritório
+        if (x.assignee_id !== me.id || isTaskSettled(x)) return false;
         const p = x.project_id ? maps.projects[x.project_id] : null;
         return !p || isProjectActive(p);
       })
